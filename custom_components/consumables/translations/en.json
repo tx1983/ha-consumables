@@ -1,0 +1,89 @@
+{
+  "title": "Consumables",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect shopping list",
+        "data": {
+          "shopping_list": "Shopping list"
+        }
+      }
+    }
+  },
+  "config_subentries": {
+    "consumable": {
+      "entry_type": "Consumable",
+      "initiate_flow": {
+        "user": "Add consumable",
+        "reconfigure": "Edit consumable"
+      },
+      "step": {
+        "user": {
+          "title": "New consumable",
+          "data": {
+            "name": "Name",
+            "shopping_label": "Shopping list item",
+            "pack_size": "Units per pack",
+            "initial_stock": "Unopened units at home",
+            "mode": "How to detect a replacement",
+            "source": "Resource sensor",
+            "attribute": "Numeric sensor attribute (optional)",
+            "reset_button": "Device reset button",
+            "depleted_below": "Buy below this resource value",
+            "new_at_least": "New unit reads at least",
+            "minimum_gain": "Minimum increase after replacement"
+          }
+        },
+        "reconfigure": {
+          "title": "Edit consumable",
+          "data": {
+            "name": "Name",
+            "shopping_label": "Shopping list item",
+            "pack_size": "Units per pack",
+            "mode": "How to detect a replacement",
+            "source": "Resource sensor",
+            "attribute": "Numeric sensor attribute (optional)",
+            "reset_button": "Device reset button",
+            "depleted_below": "Buy below this resource value",
+            "new_at_least": "New unit reads at least",
+            "minimum_gain": "Minimum increase after replacement"
+          }
+        }
+      },
+      "error": {
+        "required": "Fill in this field.",
+        "duplicate_label": "Another consumable already uses this shopping list item.",
+        "invalid_resource": "Enter a positive purchase threshold below the new unit reading, and a positive minimum increase."
+      },
+      "abort": {
+        "reconfigure_successful": "Settings updated."
+      }
+    }
+  },
+  "selector": {
+    "mode": {
+      "options": {
+        "manual": "Manual confirmation",
+        "reset": "Reset and resource recovery",
+        "rise": "Increase in remaining resource"
+      }
+    }
+  },
+  "entity": {
+    "number": {
+      "stock": {
+        "name": "Unopened stock"
+      }
+    },
+    "button": {
+      "opened": {
+        "name": "Opened a new unit"
+      }
+    },
+    "sensor": {
+      "remaining": {
+        "name": "Remaining resource"
+      }
+    }
+  }
+}

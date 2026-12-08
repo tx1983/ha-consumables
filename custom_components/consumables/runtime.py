@@ -1,0 +1,361 @@
+"""Track replacement signals, durable stock, and shopping list purchases."""
+
+from asyncio import Lock
+from collections.abc import Mapping
+from dataclasses import asdict, dataclass, field, replace
+from datetime import timedelta
+import logging
+from math import isfinite
+from typing import Any
+
+from homeassistant.config_entries import ConfigEntry, ConfigSubentry
+from homeassistant.core import Event, EventStateChangedData, HomeAssistant, State
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
+from homeassistant.helpers.storage import Store
+from homeassistant.util import dt as dt_util
+
+from .const import ITEM_TYPE, MANUAL, MAX_STOCK, RESET, RISE
+from .purchase import ListItem, Purchase, ShoppingList, bind, find_item
+
+_LOGGER = logging.getLogger(__name__)
+_RESET_WAIT = 15 * 60
+_RESET_EVENT_ORDER_WINDOW = 30
+
+
+@dataclass(frozen=True)
+class Stock:
+    count: int
+    purchase: Purchase = field(default_factory=Purchase)
+    last_reset: float | None = None
+    pending_reset: float | None = None
+    before_reset: float | None = None
+    used_rise: float | None = None
+
+    @classmethod
+    def load(cls, stored: Mapping[str, Any]) -> "Stock":
+        purchase = dict(stored["purchase"])
+        purchase["credited"] = tuple(purchase["credited"])
+        if purchase["existing_ids"] is not None:
+            purchase["existing_ids"] = tuple(purchase["existing_ids"])
+        return cls(**(dict(stored) | {"purchase": Purchase(**purchase)}))
+
+
+def _timestamp(state: State | None) -> float | None:
+    parsed = dt_util.parse_datetime(state.state) if state is not None else None
+    return parsed.timestamp() if parsed is not None and parsed.tzinfo else None
+
+
+class Consumable:
+    """The settings and live resource of one consumable."""
+
+    def __init__(self, subentry: ConfigSubentry, saved: Mapping[str, Any] | None) -> None:
+        self.id = subentry.subentry_id
+        self.name = subentry.title
+        self.label = subentry.data["shopping_label"]
+        self.pack = subentry.data["pack_size"]
+        self.mode = subentry.data["mode"]
+        self.source = subentry.data.get("source") if self.mode != MANUAL else None
+        self.attribute = subentry.data.get("attribute") or None
+        self.button = subentry.data.get("reset_button") if self.mode == RESET else None
+        self.low = subentry.data.get("depleted_below", 0.0)
+        self.full = subentry.data.get("new_at_least", 0.0)
+        self.minimum_gain = subentry.data.get("minimum_gain", 1.0)
+        if saved is None:
+            self.stock = Stock(subentry.data.get("initial_stock", 0))
+        else:
+            self.stock = Stock.load(saved["stock"])
+            if saved["inputs"] != self.inputs:
+                self.stock = replace(
+                    self.stock, last_reset=None, pending_reset=None, before_reset=None, used_rise=None,
+                )
+        self.remaining: float | None = None
+        self.recent_rise: float | None = None
+
+    @property
+    def inputs(self) -> list[str | None]:
+        return [self.mode, self.source, self.attribute, self.button]
+
+    @property
+    def signal(self) -> str:
+        return f"consumables_item_{self.id}"
+
+    @property
+    def needs_purchase(self) -> bool:
+        if self.stock.count > 0:
+            return False
+        if self.mode == MANUAL:
+            return True
+        return (
+            self.stock.pending_reset is None
+            and self.remaining is not None
+            and self.remaining < self.low
+        )
+
+    def read_resource(self, state: State | None) -> float | None:
+        if state is None or state.state in ("unknown", "unavailable"):
+            return None
+        raw = state.attributes.get(self.attribute) if self.attribute else state.state
+        try:
+            value = float(raw)
+        except (TypeError, ValueError):
+            return None
+        return value if isfinite(value) else None
+
+    def is_rise(self, old: float | None, new: float | None) -> bool:
+        return old is not None and new is not None and new >= self.full and new - old >= self.minimum_gain
+
+
+class Inventory:
+    """Serialize local updates and reconcile list items with a durable inventory."""
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+        self.hass = hass
+        self.subentries = entry.get_subentries_of_type(ITEM_TYPE)
+        self.shopping = ShoppingList(hass, entry.data["shopping_list"])
+        self.store: Store[dict[str, Any]] = Store(hass, 1, f"consumables.{entry.entry_id}", atomic_writes=True)
+        self.items: dict[str, Consumable] = {}
+        self._lock = Lock()
+        self._unsub = []
+        self._stopped = False
+
+    async def async_load(self) -> None:
+        saved = await self.store.async_load() or {}
+        for subentry in self.subentries:
+            item = Consumable(subentry, saved.get(subentry.subentry_id))
+            self.items[item.id] = item
+            if item.source:
+                item.remaining = item.read_resource(self.hass.states.get(item.source))
+            if item.button and item.stock.last_reset is None:
+                item.stock = replace(item.stock, last_reset=_timestamp(self.hass.states.get(item.button)))
+        if saved != self._snapshot():
+            await self.store.async_save(self._snapshot())
+
+    def async_start(self) -> None:
+        sources = {
+            entity_id for item in self.items.values()
+            for entity_id in (item.source, item.button) if entity_id
+        }
+        if sources:
+            self._unsub.append(async_track_state_change_event(self.hass, sources, self._async_source_event))
+        self._unsub.append(
+            self.hass.bus.async_listen("shopping_list_updated", self._async_list_event)
+        )
+        self._unsub.append(
+            async_track_time_interval(self.hass, self._async_tick, timedelta(minutes=1))
+        )
+        self.hass.async_create_task(self._async_tick(dt_util.utcnow()))
+
+    async def async_close(self) -> None:
+        self._stopped = True
+        for unsubscribe in self._unsub:
+            unsubscribe()
+        async with self._lock:
+            pass
+
+    def _snapshot(self, changed: Consumable | None = None, stock: Stock | None = None) -> dict[str, Any]:
+        return {
+            item.id: {
+                "inputs": item.inputs,
+                "stock": asdict(stock if item is changed and stock is not None else item.stock),
+            }
+            for item in self.items.values()
+        }
+
+    async def _async_commit(self, item: Consumable, stock: Stock) -> None:
+        if stock != item.stock:
+            await self.store.async_save(self._snapshot(item, stock))
+            item.stock = stock
+            async_dispatcher_send(self.hass, item.signal)
+
+    async def async_set_stock(self, item: Consumable, count: int) -> None:
+        async with self._lock:
+            if self._stopped:
+                return
+            stock = item.stock
+            purchase = stock.purchase
+            if count > stock.count and (purchase.uid is not None or purchase.existing_ids is not None):
+                # The new count already includes the restock. A checkmark can still close the list item.
+                purchase = replace(purchase, quantity=0)
+            await self._async_commit(item, replace(stock, count=count, purchase=purchase))
+            await self._async_reconcile(item)
+
+    async def async_replace_manually(self, item: Consumable) -> None:
+        async with self._lock:
+            if not self._stopped:
+                await self._async_commit(item, replace(item.stock, count=max(0, item.stock.count - 1)))
+                await self._async_reconcile(item)
+
+    async def _async_source_event(self, event: Event[EventStateChangedData]) -> None:
+        entity = event.data["entity_id"]
+        async with self._lock:
+            if self._stopped:
+                return
+            for item in self.items.values():
+                if entity == item.source:
+                    await self._async_resource(item, event)
+                elif entity == item.button:
+                    await self._async_reset(item, event.data["new_state"])
+                else:
+                    continue
+                await self._async_reconcile(item)
+
+    async def _async_resource(self, item: Consumable, event: Event[EventStateChangedData]) -> None:
+        old = item.read_resource(event.data["old_state"])
+        new = item.read_resource(event.data["new_state"])
+        stock = item.stock
+        now = event.time_fired.timestamp()
+        item.remaining = new
+        if item.is_rise(old, new):
+            item.recent_rise = now
+            if item.mode == RISE:
+                await self._async_commit(item, replace(stock, count=max(0, stock.count - 1)))
+        if (
+            item.mode == RESET and stock.pending_reset is not None
+            and stock.pending_reset <= now <= stock.pending_reset + _RESET_WAIT
+            and item.is_rise(stock.before_reset, new)
+        ):
+            await self._async_finish_reset(item, now)
+        async_dispatcher_send(self.hass, item.signal)
+
+    async def _async_reset(self, item: Consumable, state: State | None) -> None:
+        pressed = _timestamp(state)
+        stock = item.stock
+        if pressed is None or (stock.last_reset is not None and pressed <= stock.last_reset):
+            return
+        if dt_util.utcnow().timestamp() - pressed > _RESET_WAIT:
+            await self._async_commit(item, replace(stock, last_reset=pressed))
+            return
+        if stock.pending_reset is not None and pressed <= stock.pending_reset + _RESET_WAIT:
+            await self._async_commit(item, replace(stock, last_reset=pressed))
+            return
+        await self._async_commit(
+            item, replace(stock, last_reset=pressed, pending_reset=pressed, before_reset=item.remaining)
+        )
+        rise = item.recent_rise
+        if (
+            rise is not None and abs(rise - pressed) <= _RESET_EVENT_ORDER_WINDOW
+            and (stock.used_rise is None or rise > stock.used_rise)
+            and item.remaining is not None and item.remaining >= item.full
+        ):
+            await self._async_finish_reset(item, rise)
+
+    async def _async_finish_reset(self, item: Consumable, rise: float) -> None:
+        stock = item.stock
+        await self._async_commit(
+            item, replace(
+                stock, count=max(0, stock.count - 1), pending_reset=None,
+                before_reset=None, used_rise=rise,
+            ),
+        )
+
+    async def _async_list_event(self, event: Event) -> None:
+        action = event.data.get("action")
+        if action not in {"add", "update", "complete", "update_list", "remove", "clear"}:
+            return
+        updated = event.data.get("item", {})
+        completed_id = updated.get("id") if updated.get("complete") and action in {"update", "complete"} else None
+        async with self._lock:
+            if self._stopped:
+                return
+            for item in self.items.values():
+                if completed_id is not None and item.stock.purchase.uid == completed_id:
+                    await self._async_credit(item, completed_id)
+                await self._async_reconcile(item)
+
+    async def _async_tick(self, _now: Any) -> None:
+        async with self._lock:
+            if self._stopped:
+                return
+            for item in self.items.values():
+                stock = item.stock
+                if stock.pending_reset is not None:
+                    await self._async_recover_reset(item, stock)
+                await self._async_reconcile(item)
+
+    async def _async_recover_reset(self, item: Consumable, stock: Stock) -> None:
+        """Use the current observation if a reset was pending during a reload."""
+        if stock.pending_reset is None or item.source is None:
+            return
+        cutoff = stock.pending_reset + _RESET_WAIT
+        state = self.hass.states.get(item.source)
+        if state is not None:
+            observed = state.last_updated.timestamp()
+            if (
+                stock.pending_reset <= observed <= cutoff
+                and item.is_rise(stock.before_reset, item.read_resource(state))
+            ):
+                item.remaining = item.read_resource(state)
+                await self._async_finish_reset(item, observed)
+                return
+        if dt_util.utcnow().timestamp() > cutoff:
+            await self._async_commit(item, replace(stock, pending_reset=None, before_reset=None))
+
+    async def _async_reconcile(self, item: Consumable) -> None:
+        try:
+            await self._async_reconcile_purchase(item)
+        except HomeAssistantError as err:
+            _LOGGER.debug("Could not reconcile shopping for %s: %s", item.name, err)
+
+    async def _async_reconcile_purchase(self, item: Consumable) -> None:
+        stock = item.stock
+        purchase = stock.purchase
+        # A known replenishment or refreshed resource ends a dismissed shortage.
+        if purchase.dismissed and (stock.count > 0 or item.remaining is not None and item.remaining >= item.low):
+            purchase = replace(purchase, dismissed=False)
+            await self._async_commit(item, replace(stock, purchase=purchase))
+            stock = item.stock
+        if not (purchase.uid or purchase.existing_ids is not None or item.needs_purchase and not purchase.dismissed):
+            return
+
+        items = await self.shopping.async_items()
+        if purchase.uid is not None:
+            await self._async_process_linked(item, items)
+            return
+
+        if purchase.existing_ids is None:
+            match = find_item(items, item.label, (), open_only=True)
+            if match is not None and match.uid in purchase.credited:
+                return
+            purchase = replace(purchase, quantity=item.pack, label=item.label)
+            if match is not None:
+                await self._async_commit(item, replace(stock, purchase=bind(purchase, match)))
+                await self._async_process_linked(item, items)
+                return
+            purchase = replace(purchase, existing_ids=tuple(items))
+            await self._async_commit(item, replace(stock, purchase=purchase))
+            stock = item.stock
+
+        match = find_item(items, purchase.label, purchase.existing_ids, open_only=False)
+        if match is None:
+            if not item.needs_purchase:
+                await self._async_commit(item, replace(stock, purchase=purchase.without_order))
+                return
+            await self.shopping.async_add(purchase.label)
+            items = await self.shopping.async_items()
+            match = find_item(items, purchase.label, purchase.existing_ids, open_only=False)
+        if match is not None:
+            await self._async_commit(item, replace(stock, purchase=bind(purchase, match)))
+            await self._async_process_linked(item, items)
+
+    async def _async_process_linked(self, item: Consumable, items: dict[str, ListItem]) -> None:
+        stock = item.stock
+        purchase = stock.purchase
+        linked = items.get(purchase.uid)
+        if linked is None:
+            await self._async_commit(
+                item, replace(stock, purchase=replace(purchase.without_order, dismissed=item.needs_purchase))
+            )
+        elif linked.completed:
+            await self._async_credit(item, linked.uid)
+
+    async def _async_credit(self, item: Consumable, uid: str) -> None:
+        stock = item.stock
+        purchase = stock.purchase
+        if purchase.uid != uid or uid in purchase.credited:
+            return
+        closed = replace(purchase.without_order, credited=(*purchase.credited, uid))
+        await self._async_commit(
+            item, replace(stock, count=min(MAX_STOCK, stock.count + purchase.quantity), purchase=closed)
+        )
