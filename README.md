@@ -7,7 +7,7 @@ A custom Home Assistant integration that tracks unopened stock, monitors the rem
 - **Stock on hand.** Track unopened units separately from the remaining resource of the one in use.
 - **Replacement detection.** Use a reset button with sensor confirmation, an increase in the resource sensor, or manual confirmation.
 - **Automatic shopping.** Add a purchase when stock runs out and, for items with a resource sensor, the remaining value falls below the purchase threshold.
-- **Pack sizes.** Checking off a tracked purchase adds the configured quantity to stock once.
+- **Pack sizes.** Checking off a tracked purchase adds the configured quantity to stock. Unchecking the same item reverses its stock increase.
 - **Configuration through the UI.** Add multiple consumables to one integration. English and Russian translations are included.
 
 ## Installation
@@ -54,6 +54,7 @@ Set thresholds in the sensor's own units. If the reading is stored in a numeric 
 
 - In reset mode, the resource must recover within 15 minutes. Correct **Unopened stock** if a replacement was missed.
 - A checkmark normally adds the quantity fixed when the purchase was added or linked. If you raise **Unopened stock** while the purchase is open, the new count is treated as already including the purchase. The checkmark then only closes the list item.
+- Stock stays within its supported range when a checkmark is removed. Purchases completed before this feature was added lack the recorded quantity needed to reverse them.
 
 ## Support the project
 

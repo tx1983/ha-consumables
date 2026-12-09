@@ -1,9 +1,17 @@
 """Reconcile purchases through Home Assistant's public to-do actions."""
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
+
+
+@dataclass(frozen=True)
+class Restock:
+    """Keep the original quantity and the actual stock increase while checked."""
+
+    quantity: int
+    applied: int | None
 
 
 @dataclass(frozen=True)
@@ -16,10 +24,11 @@ class Purchase:
     existing_ids: tuple[str, ...] | None = None
     credited: tuple[str, ...] = ()
     dismissed: bool = False
+    restocks: dict[str, Restock] = field(default_factory=dict)
 
     @property
     def without_order(self) -> "Purchase":
-        return Purchase(credited=self.credited, dismissed=self.dismissed)
+        return Purchase(credited=self.credited, dismissed=self.dismissed, restocks=self.restocks)
 
 
 @dataclass(frozen=True)

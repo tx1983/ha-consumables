@@ -17,7 +17,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import ITEM_TYPE, MANUAL, MAX_STOCK, RESET, RISE
-from .purchase import ListItem, Purchase, ShoppingList, bind, find_item
+from .purchase import ListItem, Purchase, Restock, ShoppingList, bind, find_item
 
 _LOGGER = logging.getLogger(__name__)
 _RESET_WAIT = 15 * 60
@@ -37,6 +37,9 @@ class Stock:
     def load(cls, stored: Mapping[str, Any]) -> "Stock":
         purchase = dict(stored["purchase"])
         purchase["credited"] = tuple(purchase["credited"])
+        purchase["restocks"] = {
+            uid: Restock(**restock) for uid, restock in purchase.get("restocks", {}).items()
+        }
         if purchase["existing_ids"] is not None:
             purchase["existing_ids"] = tuple(purchase["existing_ids"])
         return cls(**(dict(stored) | {"purchase": Purchase(**purchase)}))
@@ -178,6 +181,11 @@ class Inventory:
             if count > stock.count and (purchase.uid is not None or purchase.existing_ids is not None):
                 # The new count already includes the restock. A checkmark can still close the list item.
                 purchase = replace(purchase, quantity=0)
+            if count > stock.count:
+                purchase = replace(purchase, restocks={
+                    uid: replace(restock, quantity=0) if restock.applied is None else restock
+                    for uid, restock in purchase.restocks.items()
+                })
             await self._async_commit(item, replace(stock, count=count, purchase=purchase))
             await self._async_reconcile(item)
 
@@ -306,15 +314,25 @@ class Inventory:
             purchase = replace(purchase, dismissed=False)
             await self._async_commit(item, replace(stock, purchase=purchase))
             stock = item.stock
-        if not (purchase.uid or purchase.existing_ids is not None or item.needs_purchase and not purchase.dismissed):
+        if not (
+            purchase.restocks or purchase.uid or purchase.existing_ids is not None
+            or item.needs_purchase and not purchase.dismissed
+        ):
             return
 
         items = await self.shopping.async_items()
+        await self._async_reconcile_restocks(item, items)
+        stock = item.stock
+        purchase = stock.purchase
         if purchase.uid is not None:
             await self._async_process_linked(item, items)
             return
 
         if purchase.existing_ids is None:
+            if not item.needs_purchase or purchase.dismissed:
+                return
+            if any(restock.applied is None for restock in purchase.restocks.values()):
+                return
             match = find_item(items, item.label, (), open_only=True)
             if match is not None and match.uid in purchase.credited:
                 return
@@ -339,6 +357,26 @@ class Inventory:
             await self._async_commit(item, replace(stock, purchase=bind(purchase, match)))
             await self._async_process_linked(item, items)
 
+    async def _async_reconcile_restocks(self, item: Consumable, items: dict[str, ListItem]) -> None:
+        stock = item.stock
+        count = stock.count
+        restocks = {}
+        for uid, restock in stock.purchase.restocks.items():
+            row = items.get(uid)
+            if row is None:
+                continue
+            if row.completed and restock.applied is None:
+                applied = min(MAX_STOCK - count, restock.quantity)
+                count += applied
+                restock = replace(restock, applied=applied)
+            elif not row.completed and restock.applied is not None:
+                count = max(0, count - restock.applied)
+                restock = replace(restock, applied=None)
+            restocks[uid] = restock
+        await self._async_commit(
+            item, replace(stock, count=count, purchase=replace(stock.purchase, restocks=restocks))
+        )
+
     async def _async_process_linked(self, item: Consumable, items: dict[str, ListItem]) -> None:
         stock = item.stock
         purchase = stock.purchase
@@ -355,7 +393,12 @@ class Inventory:
         purchase = stock.purchase
         if purchase.uid != uid or uid in purchase.credited:
             return
-        closed = replace(purchase.without_order, credited=(*purchase.credited, uid))
+        applied = min(MAX_STOCK - stock.count, purchase.quantity)
+        closed = replace(
+            purchase.without_order,
+            credited=(*purchase.credited, uid),
+            restocks=purchase.restocks | {uid: Restock(purchase.quantity, applied)},
+        )
         await self._async_commit(
-            item, replace(stock, count=min(MAX_STOCK, stock.count + purchase.quantity), purchase=closed)
+            item, replace(stock, count=stock.count + applied, purchase=closed)
         )
