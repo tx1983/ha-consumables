@@ -1,6 +1,7 @@
 """Enroll a shopping list and add or reconfigure individual consumables."""
 
 import math
+import re
 from typing import Any
 
 import voluptuous as vol
@@ -18,10 +19,20 @@ from homeassistant.helpers import selector
 from .const import DOMAIN, ITEM_TYPE, MANUAL, MAX_STOCK, RESET, RISE
 
 
+def _ozon_sku(raw: str) -> str | None:
+    """Read an Ozon SKU from a bare number or a product link."""
+    raw = raw.strip()
+    if raw.isdigit():
+        return raw
+    match = re.search(r"/product/(?:[^/?#]*-)?(\d{5,})(?:[/?#]|$)", raw)
+    return match.group(1) if match else None
+
+
 def _schema(new: bool) -> vol.Schema:
     fields = {
         vol.Required("name"): str,
         vol.Required("shopping_label"): str,
+        vol.Optional("ozon_sku"): str,
         vol.Required("pack_size", default=1): vol.All(vol.Coerce(int), vol.Range(min=1, max=MAX_STOCK)),
         vol.Required("mode", default=MANUAL): selector.SelectSelector(
             selector.SelectSelectorConfig(options=[MANUAL, RESET, RISE], translation_key="mode")
@@ -76,6 +87,14 @@ class ConsumableFlow(ConfigSubentryFlow):
             for key in ("name", "shopping_label"):
                 if not data[key]:
                     errors[key] = "required"
+            if data.get("ozon_sku"):
+                sku = _ozon_sku(data["ozon_sku"])
+                if sku is None:
+                    errors["ozon_sku"] = "invalid_ozon_sku"
+                else:
+                    data["ozon_sku"] = sku
+            else:
+                data.pop("ozon_sku", None)
             if any(sub != current and sub.data["shopping_label"].casefold() == data["shopping_label"].casefold()
                    for sub in entry.get_subentries_of_type(ITEM_TYPE)):
                 errors["shopping_label"] = "duplicate_label"

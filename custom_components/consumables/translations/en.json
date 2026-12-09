@@ -23,6 +23,7 @@
           "data": {
             "name": "Name",
             "shopping_label": "Shopping list item",
+            "ozon_sku": "Ozon product: SKU or link (optional)",
             "pack_size": "Units per pack",
             "initial_stock": "Unopened units at home",
             "mode": "How to detect a replacement",
@@ -39,6 +40,7 @@
           "data": {
             "name": "Name",
             "shopping_label": "Shopping list item",
+            "ozon_sku": "Ozon product: SKU or link (optional)",
             "pack_size": "Units per pack",
             "mode": "How to detect a replacement",
             "source": "Resource sensor",
@@ -53,7 +55,8 @@
       "error": {
         "required": "Fill in this field.",
         "duplicate_label": "Another consumable already uses this shopping list item.",
-        "invalid_resource": "Enter a positive purchase threshold below the new unit reading, and a positive minimum increase."
+        "invalid_resource": "Enter a positive purchase threshold below the new unit reading, and a positive minimum increase.",
+        "invalid_ozon_sku": "This doesn't look like an Ozon SKU or product link."
       },
       "abort": {
         "reconfigure_successful": "Settings updated."

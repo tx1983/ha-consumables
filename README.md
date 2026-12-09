@@ -42,6 +42,8 @@ These steps apply once the integration is published on GitHub with the metadata 
 
 Set thresholds in the sensor's own units. If the reading is stored in a numeric sensor attribute, enter its name in **Numeric sensor attribute**. Use a distinct shopping list title for each consumable.
 
+Optionally, enter an Ozon SKU or product link in **Ozon product**. Consumables only stores it with the consumable. Other integrations, such as MyOzon, can read it to order that exact product when its shopping list title appears.
+
 ## Entities
 
 | Entity | Description |
