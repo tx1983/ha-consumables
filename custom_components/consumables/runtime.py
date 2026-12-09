@@ -3,7 +3,7 @@
 from asyncio import Lock
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field, replace
-from datetime import timedelta
+from datetime import date, timedelta
 import logging
 from math import isfinite
 from typing import Any
@@ -16,7 +16,7 @@ from homeassistant.helpers.event import async_track_state_change_event, async_tr
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .const import ITEM_TYPE, MANUAL, MAX_STOCK, RESET, RISE
+from .const import ITEM_TYPE, MANUAL, MAX_STOCK, PURCHASE_LEAD_DAYS, RESET, RISE
 from .purchase import ListItem, Purchase, Restock, ShoppingList, bind, find_item
 
 _LOGGER = logging.getLogger(__name__)
@@ -32,6 +32,7 @@ class Stock:
     pending_reset: float | None = None
     before_reset: float | None = None
     used_rise: float | None = None
+    replace_by: str | None = None
 
     @classmethod
     def load(cls, stored: Mapping[str, Any]) -> "Stock":
@@ -65,6 +66,7 @@ class Consumable:
         self.low = subentry.data.get("depleted_below", 0.0)
         self.full = subentry.data.get("new_at_least", 0.0)
         self.minimum_gain = subentry.data.get("minimum_gain", 1.0)
+        self.lifetime: int | None = subentry.data.get("lifetime_days") or None
         if saved is None:
             self.stock = Stock(subentry.data.get("initial_stock", 0))
         else:
@@ -85,10 +87,33 @@ class Consumable:
         return f"consumables_item_{self.id}"
 
     @property
+    def replace_by(self) -> date | None:
+        raw = self.stock.replace_by
+        return date.fromisoformat(raw) if raw else None
+
+    @property
+    def days_left(self) -> int | None:
+        replace_by = self.replace_by
+        return (replace_by - dt_util.now().date()).days if replace_by else None
+
+    @property
+    def due_soon(self) -> bool:
+        days = self.days_left
+        return days is not None and days <= PURCHASE_LEAD_DAYS
+
+    def installed(self, stock: Stock) -> Stock:
+        """A new unit is in use: its service life starts today."""
+        if self.lifetime is None:
+            return replace(stock, replace_by=None)
+        return replace(
+            stock, replace_by=(dt_util.now().date() + timedelta(days=self.lifetime)).isoformat()
+        )
+
+    @property
     def needs_purchase(self) -> bool:
         if self.stock.count > 0:
             return False
-        if self.mode == MANUAL:
+        if self.mode == MANUAL or self.due_soon:
             return True
         return (
             self.stock.pending_reset is None
@@ -122,6 +147,7 @@ class Inventory:
         self._lock = Lock()
         self._unsub = []
         self._stopped = False
+        self._today: date | None = None
 
     async def async_load(self) -> None:
         saved = await self.store.async_load() or {}
@@ -132,6 +158,10 @@ class Inventory:
                 item.remaining = item.read_resource(self.hass.states.get(item.source))
             if item.button and item.stock.last_reset is None:
                 item.stock = replace(item.stock, last_reset=_timestamp(self.hass.states.get(item.button)))
+            if item.lifetime is not None and item.stock.replace_by is None:
+                # Service life was just enabled: treat the unit in use as new.
+                # The replace-by date entity corrects this.
+                item.stock = item.installed(item.stock)
         if saved != self._snapshot():
             await self.store.async_save(self._snapshot())
 
@@ -192,7 +222,16 @@ class Inventory:
     async def async_replace_manually(self, item: Consumable) -> None:
         async with self._lock:
             if not self._stopped:
-                await self._async_commit(item, replace(item.stock, count=max(0, item.stock.count - 1)))
+                stock = item.installed(item.stock)
+                await self._async_commit(item, replace(stock, count=max(0, stock.count - 1)))
+                await self._async_reconcile(item)
+
+    async def async_set_replace_by(self, item: Consumable, value: date | None) -> None:
+        async with self._lock:
+            if not self._stopped:
+                await self._async_commit(
+                    item, replace(item.stock, replace_by=value.isoformat() if value else None)
+                )
                 await self._async_reconcile(item)
 
     async def _async_source_event(self, event: Event[EventStateChangedData]) -> None:
@@ -218,6 +257,7 @@ class Inventory:
         if item.is_rise(old, new):
             item.recent_rise = now
             if item.mode == RISE:
+                stock = item.installed(stock)
                 await self._async_commit(item, replace(stock, count=max(0, stock.count - 1)))
         if (
             item.mode == RESET and stock.pending_reset is not None
@@ -250,7 +290,7 @@ class Inventory:
             await self._async_finish_reset(item, rise)
 
     async def _async_finish_reset(self, item: Consumable, rise: float) -> None:
-        stock = item.stock
+        stock = item.installed(item.stock)
         await self._async_commit(
             item, replace(
                 stock, count=max(0, stock.count - 1), pending_reset=None,
@@ -276,7 +316,12 @@ class Inventory:
         async with self._lock:
             if self._stopped:
                 return
+            today = dt_util.now().date()
+            new_day = today != self._today
+            self._today = today
             for item in self.items.values():
+                if new_day and item.replace_by is not None:
+                    async_dispatcher_send(self.hass, item.signal)
                 stock = item.stock
                 if stock.pending_reset is not None:
                     await self._async_recover_reset(item, stock)
@@ -310,7 +355,10 @@ class Inventory:
         stock = item.stock
         purchase = stock.purchase
         # A known replenishment or refreshed resource ends a dismissed shortage.
-        if purchase.dismissed and (stock.count > 0 or item.remaining is not None and item.remaining >= item.low):
+        if purchase.dismissed and (
+            stock.count > 0
+            or item.remaining is not None and item.remaining >= item.low and not item.due_soon
+        ):
             purchase = replace(purchase, dismissed=False)
             await self._async_commit(item, replace(stock, purchase=purchase))
             stock = item.stock

@@ -7,6 +7,7 @@ A custom Home Assistant integration that tracks unopened stock, monitors the rem
 - **Stock on hand.** Track unopened units separately from the remaining resource of the one in use.
 - **Replacement detection.** Use a reset button with sensor confirmation, an increase in the resource sensor, or manual confirmation.
 - **Automatic shopping.** Add a purchase when stock runs out and, for items with a resource sensor, the remaining value falls below the purchase threshold.
+- **Service life.** Optionally set a service life in days, such as 90 for a toothbrush head. Each replacement sets a replace-by date, and a purchase is requested 7 days before it when stock is empty.
 - **Pack sizes.** Checking off a tracked purchase adds the configured quantity to stock. Unchecking the same item reverses its stock increase.
 - **Configuration through the UI.** Add multiple consumables to one integration. English and Russian translations are included.
 
@@ -42,6 +43,8 @@ These steps apply once the integration is published on GitHub with the metadata 
 
 Set thresholds in the sensor's own units. If the reading is stored in a numeric sensor attribute, enter its name in **Numeric sensor attribute**. Use a distinct shopping list title for each consumable.
 
+Optionally, enter a **Service life, days**. Each detected replacement then sets **Replace by** to that many days ahead. When you first enable it, the unit in use is treated as new; correct **Replace by** if it is older. With empty stock, the purchase is requested 7 days before the date, even if the resource reading is still high. Without a service life you can still set **Replace by** by hand; the next replacement clears it.
+
 Optionally, enter an Ozon SKU or product link in **Ozon product**. Consumables only stores it with the consumable. Other integrations, such as MyOzon, can read it to order that exact product when its shopping list title appears.
 
 ## Entities
@@ -51,6 +54,8 @@ Optionally, enter an Ozon SKU or product link in **Ozon product**. Consumables o
 | **Unopened stock** | Number of spare units. Edit this number to correct the physical count. |
 | **Remaining resource** | Reading from the selected sensor in the automatic modes. |
 | **Opened a new unit** | Button that subtracts one spare unit in manual mode. |
+| **Replace by** | Date by which the unit in use should be replaced. Editable. |
+| **Days until replacement** | Days left until **Replace by**; negative once it has passed. Unknown without a date. |
 
 ## Limitations
 

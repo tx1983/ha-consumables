@@ -7,7 +7,7 @@ from homeassistant.helpers.storage import Store
 
 from .runtime import Inventory
 
-_PLATFORMS = [Platform.BUTTON, Platform.NUMBER, Platform.SENSOR]
+_PLATFORMS = [Platform.BUTTON, Platform.DATE, Platform.NUMBER, Platform.SENSOR]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry[Inventory]) -> bool:

@@ -16,7 +16,7 @@ from homeassistant.config_entries import (
 from homeassistant.core import callback
 from homeassistant.helpers import selector
 
-from .const import DOMAIN, ITEM_TYPE, MANUAL, MAX_STOCK, RESET, RISE
+from .const import DOMAIN, ITEM_TYPE, MANUAL, MAX_LIFETIME_DAYS, MAX_STOCK, RESET, RISE
 
 
 def _ozon_sku(raw: str) -> str | None:
@@ -43,6 +43,7 @@ def _schema(new: bool) -> vol.Schema:
         vol.Optional("depleted_below"): vol.Coerce(float),
         vol.Optional("new_at_least"): vol.Coerce(float),
         vol.Optional("minimum_gain", default=1.0): vol.Coerce(float),
+        vol.Optional("lifetime_days"): vol.All(vol.Coerce(int), vol.Range(min=1, max=MAX_LIFETIME_DAYS)),
     }
     if new:
         fields[vol.Required("initial_stock", default=0)] = vol.All(vol.Coerce(int), vol.Range(min=0, max=MAX_STOCK))
