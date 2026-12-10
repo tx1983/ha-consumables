@@ -12,7 +12,7 @@ A custom Home Assistant integration that tracks unopened stock, monitors the rem
 - **Service life.** Optionally set a service life in days, such as 90 for a toothbrush head. Each replacement sets a replace-by date, and a purchase is requested 7 days before it when stock is empty.
 - **No spare, no sensor.** For something like a large shampoo bottle, report that it is running low with a button or by voice. The integration learns how long a unit lasts and tells you when it is time to check.
 - **Products and stores.** List what you buy and the only stores that may sell it. Products work with or without stock tracking.
-- **Pack sizes.** Checking off a tracked purchase adds the pieces it brought to stock: the number a store integration reports for the pack it ordered, or the configured pack size. Unchecking the same item reverses its stock increase.
+- **Pack sizes.** Checking off a tracked purchase adds the pieces it brought to stock: the number a store integration reports for the pack it ordered, or one replacement if it reports none. Unchecking the same item reverses its stock increase.
 - **Pieces per replacement.** Stock is counted in replacements. Mop pads fitted as a pair use 2 pieces per replacement, so a pack of 2 adds one.
 - **Codes in priority order.** A product can have several Ozon SKUs or Perekrestok PLUs; store integrations try them in order.
 - **Configuration through the UI.** Add multiple consumables to one integration. English and Russian translations are included.
@@ -38,7 +38,7 @@ These steps apply once the integration is published on GitHub with the metadata 
 
 1. Go to **Settings → Devices & services → Add integration** and search for **Consumables**.
 2. Select the built-in shopping list.
-3. Open the integration and click **Add consumable**. Enter its name, shopping list title, pack size, pieces per replacement, and current unopened stock.
+3. Open the integration and click **Add consumable**. Enter its name, shopping list title, desired pack size, pieces per replacement, and current unopened stock.
 4. Choose how to record replacements.
 
 | Mode | When to use it | What to configure |
@@ -54,7 +54,7 @@ Optionally, enter a **Service life, days**. Each detected replacement then sets 
 
 To order an exact item in a store, pick a **Product** for the consumable: store codes are set on products only.
 
-**Pack size** is the number of pieces in one usual purchase; a store integration uses it to pick the pack. **Pieces per replacement** is how many pieces one replacement uses, usually 1. **Unopened stock** counts replacements: a purchase adds its pieces divided by pieces per replacement, rounded down.
+**Desired pack size when searching** only tells a store integration which pack to look for, for example 8 rolls; it is not added to stock. **Pieces per replacement** is how many pieces one replacement uses, usually 1. **Unopened stock** counts replacements: a purchase adds its pieces divided by pieces per replacement, rounded down.
 
 In the **I report it or get asked** mode, **Runs out soon** turns on 7 days before **Replace by**. A notification can then ask whether the unit is really running low; the purchase is added only after you confirm. Press **Opened a new unit** when you start the next one. From then on, the service life is the average of the last three units.
 

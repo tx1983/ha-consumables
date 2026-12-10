@@ -492,7 +492,9 @@ class Inventory:
             match = find_item(items, item.label, (), open_only=True)
             if match is not None and match.uid in purchase.credited:
                 return
-            purchase = replace(purchase, quantity=item.uses(item.pack), label=item.label)
+            # One replacement until a store reports what the pack really holds.
+            # The pack size is only a wish for the store search.
+            purchase = replace(purchase, quantity=1, label=item.label)
             if match is not None:
                 await self._async_commit(item, replace(stock, purchase=bind(purchase, match)))
                 await self._async_process_linked(item, items)

@@ -95,7 +95,7 @@
             "name": "Name",
             "product": "Product (optional)",
             "shopping_label": "Shopping list item (if no product is selected)",
-            "pack_size": "Units per pack",
+            "pack_size": "Desired pack size when searching",
             "per_use": "Pieces per replacement",
             "initial_stock": "Unopened units at home",
             "mode": "How to detect a replacement",
@@ -108,7 +108,8 @@
             "lifetime_days": "Service life, days (optional)"
           },
           "data_description": {
-            "per_use": "For example 2 for mop pads replaced as a pair. Stock is counted in replacements."
+            "per_use": "For example 2 for mop pads replaced as a pair. Stock is counted in replacements.",
+            "pack_size": "Only helps a store pick a pack, for example 8 rolls. Stock grows by what the store reports it ordered, or by one replacement if it reports nothing."
           }
         },
         "reconfigure": {
@@ -117,7 +118,7 @@
             "name": "Name",
             "product": "Product (optional)",
             "shopping_label": "Shopping list item (if no product is selected)",
-            "pack_size": "Units per pack",
+            "pack_size": "Desired pack size when searching",
             "per_use": "Pieces per replacement",
             "mode": "How to detect a replacement",
             "source": "Resource sensor",
@@ -129,7 +130,8 @@
             "lifetime_days": "Service life, days (optional)"
           },
           "data_description": {
-            "per_use": "For example 2 for mop pads replaced as a pair. Stock is counted in replacements."
+            "per_use": "For example 2 for mop pads replaced as a pair. Stock is counted in replacements.",
+            "pack_size": "Only helps a store pick a pack, for example 8 rolls. Stock grows by what the store reports it ordered, or by one replacement if it reports nothing."
           }
         }
       },
