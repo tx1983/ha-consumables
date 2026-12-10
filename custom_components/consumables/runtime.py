@@ -74,6 +74,8 @@ class Consumable:
         self.pack = subentry.data["pack_size"]
         # Stock counts replacements; a pack is counted in pieces.
         self.per_use = max(1, int(subentry.data.get("per_use") or 1))
+        # Buy as soon as this few spares are left, instead of waiting for the last one.
+        self.reorder_at = max(0, int(subentry.data.get("reorder_at") or 0))
         self.mode = subentry.data["mode"]
         self.source = subentry.data.get("source") if self.mode not in UNSENSED else None
         self.attribute = subentry.data.get("attribute") or None
@@ -139,8 +141,10 @@ class Consumable:
 
     @property
     def needs_purchase(self) -> bool:
-        if self.stock.count > 0:
+        if self.stock.count > self.reorder_at:
             return False
+        if self.reorder_at:
+            return True
         if self.stock.low:
             return True
         if self.mode == ASK:
@@ -464,7 +468,7 @@ class Inventory:
         purchase = stock.purchase
         # A known replenishment or refreshed resource ends a dismissed shortage.
         if purchase.dismissed and (
-            stock.count > 0
+            stock.count > item.reorder_at
             or item.remaining is not None and item.remaining >= item.low and not item.due_soon
         ):
             purchase = replace(purchase, dismissed=False)

@@ -97,6 +97,7 @@
             "shopping_label": "Shopping list item (if no product is selected)",
             "pack_size": "Desired pack size for ordering",
             "per_use": "Pieces per replacement",
+            "reorder_at": "Buy when spares drop to",
             "initial_stock": "Unopened units at home",
             "mode": "How to detect a replacement",
             "source": "Resource sensor",
@@ -109,7 +110,8 @@
           },
           "data_description": {
             "per_use": "For example 2 for mop pads replaced as a pair. Stock is counted in replacements.",
-            "pack_size": "Only helps a store pick a pack, for example 8 rolls. Stock grows by what the store reports it ordered, or by one replacement if it reports nothing."
+            "pack_size": "Only helps a store pick a pack, for example 8 rolls. Stock grows by what the store reports it ordered, or by one replacement if it reports nothing.",
+            "reorder_at": "0 means buy only when no spare is left. For example 6 capsules: the order goes out while a few washes are still left."
           }
         },
         "reconfigure": {
@@ -120,6 +122,7 @@
             "shopping_label": "Shopping list item (if no product is selected)",
             "pack_size": "Desired pack size for ordering",
             "per_use": "Pieces per replacement",
+            "reorder_at": "Buy when spares drop to",
             "mode": "How to detect a replacement",
             "source": "Resource sensor",
             "attribute": "Numeric sensor attribute (optional)",
@@ -131,7 +134,8 @@
           },
           "data_description": {
             "per_use": "For example 2 for mop pads replaced as a pair. Stock is counted in replacements.",
-            "pack_size": "Only helps a store pick a pack, for example 8 rolls. Stock grows by what the store reports it ordered, or by one replacement if it reports nothing."
+            "pack_size": "Only helps a store pick a pack, for example 8 rolls. Stock grows by what the store reports it ordered, or by one replacement if it reports nothing.",
+            "reorder_at": "0 means buy only when no spare is left. For example 6 capsules: the order goes out while a few washes are still left."
           }
         }
       },

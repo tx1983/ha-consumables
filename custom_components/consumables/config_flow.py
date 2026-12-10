@@ -65,6 +65,7 @@ def _schema(new: bool, products: dict[str, str]) -> vol.Schema:
         vol.Optional("shopping_label"): str,
         vol.Required("pack_size", default=1): vol.All(vol.Coerce(int), vol.Range(min=1, max=MAX_STOCK)),
         vol.Required("per_use", default=1): vol.All(vol.Coerce(int), vol.Range(min=1, max=MAX_STOCK)),
+        vol.Required("reorder_at", default=0): vol.All(vol.Coerce(int), vol.Range(min=0, max=MAX_STOCK)),
         vol.Required("mode", default=MANUAL): selector.SelectSelector(
             selector.SelectSelectorConfig(options=[MANUAL, ASK, RESET, RISE], translation_key="mode")
         ),
