@@ -40,6 +40,14 @@ def _ozon_sku(raw: str) -> str | None:
     return ",".join(dict.fromkeys(skus)) or None
 
 
+def _perekrestok_plu(raw: str) -> str | None:
+    """Read Perekrestok PLUs, most wanted first, separated by commas."""
+    parts = [part for part in re.split(r"[,;\s]+", raw.strip()) if part]
+    if not parts or not all(part.isdigit() for part in parts):
+        return None
+    return ",".join(dict.fromkeys(parts))
+
+
 def _schema(new: bool, products: dict[str, str]) -> vol.Schema:
     fields = {
         vol.Required("name"): str,
@@ -196,8 +204,10 @@ class ProductFlow(ConfigSubentryFlow):
                 data["ozon_sku"] = _ozon_sku(data["ozon_sku"])
                 if data["ozon_sku"] is None:
                     errors["ozon_sku"] = "invalid_ozon_sku"
-            if data.get("perekrestok_plu") and not data["perekrestok_plu"].isdigit():
-                errors["perekrestok_plu"] = "invalid_plu"
+            if data.get("perekrestok_plu"):
+                data["perekrestok_plu"] = _perekrestok_plu(data["perekrestok_plu"])
+                if data["perekrestok_plu"] is None:
+                    errors["perekrestok_plu"] = "invalid_plu"
             for store, field in STORE_CODES.items():
                 if data.get(field) and store not in data.get("stores", ()):
                     errors[field] = "store_not_selected"

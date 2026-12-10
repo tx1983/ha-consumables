@@ -25,7 +25,7 @@
             "aliases": "Other names, comma-separated (optional)",
             "stores": "Where it may be bought",
             "ozon_sku": "Ozon product: SKUs or links separated by commas, most wanted first (optional)",
-            "perekrestok_plu": "Perekrestok product: PLU (optional)"
+            "perekrestok_plu": "Perekrestok product: PLUs separated by commas, most wanted first (optional)"
           },
           "data_description": {
             "aliases": "What else this product is called in the shopping list.",
@@ -39,7 +39,7 @@
             "aliases": "Other names, comma-separated (optional)",
             "stores": "Where it may be bought",
             "ozon_sku": "Ozon product: SKUs or links separated by commas, most wanted first (optional)",
-            "perekrestok_plu": "Perekrestok product: PLU (optional)"
+            "perekrestok_plu": "Perekrestok product: PLUs separated by commas, most wanted first (optional)"
           },
           "data_description": {
             "aliases": "What else this product is called in the shopping list.",
@@ -51,7 +51,7 @@
         "required": "Fill in this field.",
         "duplicate_product": "Another product already has this name.",
         "invalid_ozon_sku": "This does not look like Ozon SKUs or product links separated by commas.",
-        "invalid_plu": "A PLU contains digits only.",
+        "invalid_plu": "A PLU is digits only; separate several PLUs with commas.",
         "store_not_selected": "This store is not selected above."
       },
       "abort": {
