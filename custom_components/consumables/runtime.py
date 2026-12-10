@@ -16,7 +16,10 @@ from homeassistant.helpers.event import async_track_state_change_event, async_tr
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .const import ITEM_TYPE, MANUAL, MAX_STOCK, PURCHASE_LEAD_DAYS, RESET, RISE
+from .const import (
+    ASK, ITEM_TYPE, LEARN_MIN_DAYS, LEARN_UNITS, MANUAL, MAX_STOCK, PURCHASE_LEAD_DAYS,
+    RESET, RISE, UNSENSED,
+)
 from .purchase import ListItem, Purchase, Restock, ShoppingList, bind, find_item
 
 _LOGGER = logging.getLogger(__name__)
@@ -33,6 +36,9 @@ class Stock:
     before_reset: float | None = None
     used_rise: float | None = None
     replace_by: str | None = None
+    low: bool = False
+    opened_on: str | None = None
+    lasted: tuple[int, ...] = ()
 
     @classmethod
     def load(cls, stored: Mapping[str, Any]) -> "Stock":
@@ -43,7 +49,9 @@ class Stock:
         }
         if purchase["existing_ids"] is not None:
             purchase["existing_ids"] = tuple(purchase["existing_ids"])
-        return cls(**(dict(stored) | {"purchase": Purchase(**purchase)}))
+        return cls(**(dict(stored) | {
+            "purchase": Purchase(**purchase), "lasted": tuple(stored.get("lasted", ())),
+        }))
 
 
 def _timestamp(state: State | None) -> float | None:
@@ -60,7 +68,7 @@ class Consumable:
         self.label = subentry.data["shopping_label"]
         self.pack = subentry.data["pack_size"]
         self.mode = subentry.data["mode"]
-        self.source = subentry.data.get("source") if self.mode != MANUAL else None
+        self.source = subentry.data.get("source") if self.mode not in UNSENSED else None
         self.attribute = subentry.data.get("attribute") or None
         self.button = subentry.data.get("reset_button") if self.mode == RESET else None
         self.low = subentry.data.get("depleted_below", 0.0)
@@ -103,15 +111,28 @@ class Consumable:
 
     def installed(self, stock: Stock) -> Stock:
         """A new unit is in use: its service life starts today."""
-        if self.lifetime is None:
-            return replace(stock, replace_by=None)
+        today = dt_util.now().date()
+        lasted = stock.lasted
+        if stock.opened_on:
+            days = (today - date.fromisoformat(stock.opened_on)).days
+            if days >= LEARN_MIN_DAYS:
+                lasted = (*lasted, days)[-LEARN_UNITS:]
+        life = self.lifetime
+        if self.mode == ASK and lasted:
+            # Nothing measures the unit, so learn from how long the past ones lasted.
+            life = round(sum(lasted) / len(lasted))
         return replace(
-            stock, replace_by=(dt_util.now().date() + timedelta(days=self.lifetime)).isoformat()
+            stock, low=False, opened_on=today.isoformat(), lasted=lasted,
+            replace_by=(today + timedelta(days=life)).isoformat() if life else None,
         )
 
     @property
     def needs_purchase(self) -> bool:
         if self.stock.count > 0:
+            return False
+        if self.stock.low:
+            return True
+        if self.mode == ASK:
             return False
         if self.mode == MANUAL or self.due_soon:
             return True
@@ -119,6 +140,14 @@ class Consumable:
             self.stock.pending_reset is None
             and self.remaining is not None
             and self.remaining < self.low
+        )
+
+    @property
+    def should_ask(self) -> bool:
+        """The unit in use has probably run low, but only a person can tell."""
+        return (
+            self.mode == ASK and self.stock.count == 0 and not self.stock.low
+            and self.stock.purchase.uid is None and self.due_soon
         )
 
     def read_resource(self, state: State | None) -> float | None:
@@ -161,7 +190,8 @@ class Inventory:
             if item.lifetime is not None and item.stock.replace_by is None:
                 # Service life was just enabled: treat the unit in use as new.
                 # The replace-by date entity corrects this.
-                item.stock = item.installed(item.stock)
+                # Its real age is unknown, so it must not count towards learning.
+                item.stock = replace(item.installed(item.stock), opened_on=item.stock.opened_on)
         if saved != self._snapshot():
             await self.store.async_save(self._snapshot())
 
@@ -216,7 +246,9 @@ class Inventory:
                     uid: replace(restock, quantity=0) if restock.applied is None else restock
                     for uid, restock in purchase.restocks.items()
                 })
-            await self._async_commit(item, replace(stock, count=count, purchase=purchase))
+            await self._async_commit(
+                item, replace(stock, count=count, purchase=purchase, low=stock.low and count == 0)
+            )
             await self._async_reconcile(item)
 
     async def async_replace_manually(self, item: Consumable) -> None:
@@ -225,6 +257,22 @@ class Inventory:
                 stock = item.installed(item.stock)
                 await self._async_commit(item, replace(stock, count=max(0, stock.count - 1)))
                 await self._async_reconcile(item)
+
+    async def async_report_low(self, item: Consumable) -> str:
+        """Someone says the unit in use is running low: buy one unless there is a spare."""
+        async with self._lock:
+            if self._stopped:
+                return "unavailable"
+            stock = item.stock
+            if stock.count > 0:
+                return "in_stock"
+            if stock.purchase.uid is not None:
+                return "already_listed"
+            await self._async_commit(
+                item, replace(stock, low=True, purchase=replace(stock.purchase, dismissed=False))
+            )
+            await self._async_reconcile(item)
+            return "added" if item.stock.purchase.uid is not None else "pending"
 
     async def async_set_replace_by(self, item: Consumable, value: date | None) -> None:
         async with self._lock:
@@ -448,5 +496,5 @@ class Inventory:
             restocks=purchase.restocks | {uid: Restock(purchase.quantity, applied)},
         )
         await self._async_commit(
-            item, replace(stock, count=stock.count + applied, purchase=closed)
+            item, replace(stock, count=stock.count + applied, purchase=closed, low=False)
         )

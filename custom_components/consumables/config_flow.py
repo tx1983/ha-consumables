@@ -16,7 +16,7 @@ from homeassistant.config_entries import (
 from homeassistant.core import callback
 from homeassistant.helpers import selector
 
-from .const import DOMAIN, ITEM_TYPE, MANUAL, MAX_LIFETIME_DAYS, MAX_STOCK, RESET, RISE
+from .const import ASK, DOMAIN, ITEM_TYPE, MANUAL, MAX_LIFETIME_DAYS, MAX_STOCK, RESET, RISE, UNSENSED
 
 
 def _ozon_sku(raw: str) -> str | None:
@@ -35,7 +35,7 @@ def _schema(new: bool) -> vol.Schema:
         vol.Optional("ozon_sku"): str,
         vol.Required("pack_size", default=1): vol.All(vol.Coerce(int), vol.Range(min=1, max=MAX_STOCK)),
         vol.Required("mode", default=MANUAL): selector.SelectSelector(
-            selector.SelectSelectorConfig(options=[MANUAL, RESET, RISE], translation_key="mode")
+            selector.SelectSelectorConfig(options=[MANUAL, ASK, RESET, RISE], translation_key="mode")
         ),
         vol.Optional("source"): selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor")),
         vol.Optional("attribute"): str,
@@ -99,7 +99,7 @@ class ConsumableFlow(ConfigSubentryFlow):
             if any(sub != current and sub.data["shopping_label"].casefold() == data["shopping_label"].casefold()
                    for sub in entry.get_subentries_of_type(ITEM_TYPE)):
                 errors["shopping_label"] = "duplicate_label"
-            if data["mode"] != MANUAL:
+            if data["mode"] not in UNSENSED:
                 if not data.get("source"):
                     errors["source"] = "required"
                 if data["mode"] == RESET and not data.get("reset_button"):

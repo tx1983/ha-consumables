@@ -69,6 +69,7 @@
     "mode": {
       "options": {
         "manual": "Manual confirmation",
+        "ask": "I report it or get asked: no spare, no sensor",
         "reset": "Reset and resource recovery",
         "rise": "Increase in remaining resource"
       }
@@ -83,6 +84,9 @@
     "button": {
       "opened": {
         "name": "Opened a new unit"
+      },
+      "low": {
+        "name": "Running low"
       }
     },
     "sensor": {
@@ -96,6 +100,37 @@
     "date": {
       "replace_by": {
         "name": "Replace by"
+      }
+    },
+    "binary_sensor": {
+      "ask": {
+        "name": "Runs out soon"
+      }
+    }
+  },
+  "services": {
+    "report_low": {
+      "name": "Report running low",
+      "description": "Adds the consumable to the shopping list unless there is a spare. Suits voice commands.",
+      "fields": {
+        "name": {
+          "name": "Name",
+          "description": "Name of the consumable, or part of it."
+        }
+      }
+    },
+    "postpone": {
+      "name": "Not running low yet",
+      "description": "Postpones the question about the consumable running out.",
+      "fields": {
+        "name": {
+          "name": "Name",
+          "description": "Name of the consumable."
+        },
+        "days": {
+          "name": "Days",
+          "description": "Days until it asks again."
+        }
       }
     }
   }

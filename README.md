@@ -8,6 +8,7 @@ A custom Home Assistant integration that tracks unopened stock, monitors the rem
 - **Replacement detection.** Use a reset button with sensor confirmation, an increase in the resource sensor, or manual confirmation.
 - **Automatic shopping.** Add a purchase when stock runs out and, for items with a resource sensor, the remaining value falls below the purchase threshold.
 - **Service life.** Optionally set a service life in days, such as 90 for a toothbrush head. Each replacement sets a replace-by date, and a purchase is requested 7 days before it when stock is empty.
+- **No spare, no sensor.** For something like a large shampoo bottle, report that it is running low with a button or by voice. The integration learns how long a unit lasts and tells you when it is time to check.
 - **Pack sizes.** Checking off a tracked purchase adds the configured quantity to stock. Unchecking the same item reverses its stock increase.
 - **Configuration through the UI.** Add multiple consumables to one integration. English and Russian translations are included.
 
@@ -38,6 +39,7 @@ These steps apply once the integration is published on GitHub with the metadata 
 | Mode | When to use it | What to configure |
 | --- | --- | --- |
 | Manual confirmation | You open a bottle or fit a replacement without a reliable sensor signal. | Press **Opened a new unit** each time you take one from stock. A purchase is requested at zero stock. |
+| I report it or get asked | You keep no spare and there is no sensor, such as a large bottle of shampoo. | Press **Running low**, or say so by voice. Nothing is bought at zero stock by itself. Enter a service life to be asked in time. |
 | Reset and resource recovery | You press a button to reset a device's resource reading after fitting a new part. | Select the sensor and reset button. Set the purchase threshold, the minimum reading for a new part, and the minimum increase that confirms a replacement. |
 | Increase in remaining resource | The device increases the sensor reading when you fit a new part. | Select the sensor and set the same three thresholds. |
 
@@ -47,13 +49,38 @@ Optionally, enter a **Service life, days**. Each detected replacement then sets 
 
 Optionally, enter an Ozon SKU or product link in **Ozon product**. Consumables only stores it with the consumable. Other integrations, such as MyOzon, can read it to order that exact product when its shopping list title appears.
 
+In the **I report it or get asked** mode, **Runs out soon** turns on 7 days before **Replace by**. A notification can then ask whether the unit is really running low; the purchase is added only after you confirm. Press **Opened a new unit** when you start the next one. From then on, the service life is the average of the last three units.
+
+## Actions
+
+| Action | Description |
+| --- | --- |
+| `consumables.report_low` | Add the consumable with this `name` to the shopping list unless there is a spare. Returns `status`: `added`, `already_listed`, `in_stock`, `ambiguous` or `not_found`. |
+| `consumables.postpone` | Ask about the consumable with this `name` again in `days` days (14 by default). |
+
+`name` may be a part of the name, in any grammatical form, so it can come straight from a voice command:
+
+```yaml
+triggers:
+  - trigger: conversation
+    command: "{item} is running low"
+actions:
+  - action: consumables.report_low
+    data:
+      name: "{{ trigger.slots.item }}"
+    response_variable: result
+  - set_conversation_response: "{{ result.name }}: {{ result.status }}"
+```
+
 ## Entities
 
 | Entity | Description |
 | --- | --- |
 | **Unopened stock** | Number of spare units. Edit this number to correct the physical count. |
 | **Remaining resource** | Reading from the selected sensor in the automatic modes. |
-| **Opened a new unit** | Button that subtracts one spare unit in manual mode. |
+| **Opened a new unit** | Button that subtracts one spare unit in the modes without a sensor. |
+| **Running low** | Button that adds a purchase in the **I report it or get asked** mode. |
+| **Runs out soon** | On when it is time to ask whether the unit in use is running low. |
 | **Replace by** | Date by which the unit in use should be replaced. Editable. |
 | **Days until replacement** | Days left until **Replace by**; negative once it has passed. Unknown without a date. |
 
