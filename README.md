@@ -54,7 +54,7 @@ Optionally, enter a **Service life, days**. Each detected replacement then sets 
 
 To order an exact item in a store, pick a **Product** for the consumable: store codes are set on products only.
 
-**Desired pack size when searching** only tells a store integration which pack to look for, for example 8 rolls; it is not added to stock. **Pieces per replacement** is how many pieces one replacement uses, usually 1. **Unopened stock** counts replacements: a purchase adds its pieces divided by pieces per replacement, rounded down.
+**Desired pack size for ordering** only tells a store integration which pack to order, for example 8 rolls; it is not added to stock. **Pieces per replacement** is how many pieces one replacement uses, usually 1. **Unopened stock** counts replacements: a purchase adds its pieces divided by pieces per replacement, rounded down.
 
 In the **I report it or get asked** mode, **Runs out soon** turns on 7 days before **Replace by**. A notification can then ask whether the unit is really running low; the purchase is added only after you confirm. Press **Opened a new unit** when you start the next one. From then on, the service life is the average of the last three units.
 
