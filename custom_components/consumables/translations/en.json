@@ -3,11 +3,32 @@
   "config": {
     "step": {
       "user": {
+        "title": "What to add",
+        "menu_options": {
+          "consumables": "Shopping list and consumables",
+          "catalog": "Product category"
+        }
+      },
+      "consumables": {
         "title": "Connect shopping list",
         "data": {
           "shopping_list": "Shopping list"
         }
+      },
+      "catalog": {
+        "title": "Product category",
+        "description": "A category is a separate block of products on this page, for example Groceries or Hygiene.",
+        "data": {
+          "name": "Category name"
+        }
       }
+    },
+    "error": {
+      "required": "Fill in this field.",
+      "duplicate_category": "Another entry already has this name."
+    },
+    "abort": {
+      "already_configured": "The shopping list is already connected. Add a product category instead."
     }
   },
   "config_subentries": {
@@ -39,11 +60,13 @@
             "aliases": "Other names, comma-separated (optional)",
             "stores": "Where it may be bought",
             "ozon_sku": "Ozon product: SKUs or links separated by commas, most wanted first (optional)",
-            "perekrestok_plu": "Perekrestok product: PLUs separated by commas, most wanted first (optional)"
+            "perekrestok_plu": "Perekrestok product: PLUs separated by commas, most wanted first (optional)",
+            "category": "Category"
           },
           "data_description": {
             "aliases": "What else this product is called in the shopping list.",
-            "stores": "The product is never looked for in other stores, even if it is sold out here."
+            "stores": "The product is never looked for in other stores, even if it is sold out here.",
+            "category": "Pick another category to move the product there. Consumables that use it stay linked."
           }
         }
       },
@@ -55,7 +78,8 @@
         "store_not_selected": "This store is not selected above."
       },
       "abort": {
-        "reconfigure_successful": "Settings updated."
+        "reconfigure_successful": "Settings updated.",
+        "product_moved": "The product was moved to the other category."
       }
     },
     "consumable": {

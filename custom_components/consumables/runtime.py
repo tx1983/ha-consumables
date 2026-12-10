@@ -17,9 +17,10 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import (
-    ASK, ITEM_TYPE, LEARN_MIN_DAYS, LEARN_UNITS, MANUAL, MAX_STOCK, PRODUCT_TYPE,
+    ASK, ITEM_TYPE, LEARN_MIN_DAYS, LEARN_UNITS, MANUAL, MAX_STOCK,
     PURCHASE_LEAD_DAYS, RESET, RISE, UNSENSED,
 )
+from .catalog import all_products
 from .products import Product
 from .purchase import ListItem, Purchase, Restock, ShoppingList, bind, find_item
 
@@ -180,10 +181,6 @@ class Inventory:
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         self.hass = hass
         self.subentries = entry.get_subentries_of_type(ITEM_TYPE)
-        self.products = {
-            sub.subentry_id: Product.load(sub.subentry_id, sub.data)
-            for sub in entry.get_subentries_of_type(PRODUCT_TYPE)
-        }
         self.shopping = ShoppingList(hass, entry.data["shopping_list"])
         self.store: Store[dict[str, Any]] = Store(hass, 1, f"consumables.{entry.entry_id}", atomic_writes=True)
         self.items: dict[str, Consumable] = {}
@@ -192,11 +189,17 @@ class Inventory:
         self._stopped = False
         self._today: date | None = None
 
+    @property
+    def products(self) -> dict[str, Product]:
+        """Products of all categories."""
+        return all_products(self.hass)
+
     async def async_load(self) -> None:
         saved = await self.store.async_load() or {}
+        products = self.products
         for subentry in self.subentries:
             item = Consumable(
-                subentry, saved.get(subentry.subentry_id), self.products.get(subentry.data.get("product")),
+                subentry, saved.get(subentry.subentry_id), products.get(subentry.data.get("product")),
             )
             self.items[item.id] = item
             if item.source:

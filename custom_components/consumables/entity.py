@@ -34,8 +34,7 @@ class ProductEntity(Entity):
     _attr_has_entity_name = True
     _attr_should_poll = False
 
-    def __init__(self, inventory: Inventory, product: Product, key: str) -> None:
-        self.inventory = inventory
+    def __init__(self, product: Product, key: str) -> None:
         self.product = product
         self._attr_unique_id = f"{product.id}_{key}"
         self._attr_translation_key = key

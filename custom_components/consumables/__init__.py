@@ -8,6 +8,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 
 from . import services
+from .catalog import is_catalog, main_entry
 from .const import DOMAIN
 from .runtime import Inventory
 
@@ -21,6 +22,12 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry[Inventory]) -> bool:
+    if is_catalog(entry):
+        # A category only holds products: each gets an "add to list" button.
+        entry.runtime_data = None
+        await hass.config_entries.async_forward_entry_setups(entry, [Platform.BUTTON])
+        entry.async_on_unload(entry.add_update_listener(_async_catalog_changed))
+        return True
     inventory = Inventory(hass, entry)
     await inventory.async_load()
     entry.runtime_data = inventory
@@ -34,7 +41,21 @@ async def _async_reload(hass: HomeAssistant, entry: ConfigEntry[Inventory]) -> N
     await hass.config_entries.async_reload(entry.entry_id)
 
 
+async def _async_catalog_changed(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    await hass.config_entries.async_reload(entry.entry_id)
+    _async_reload_main(hass)
+
+
+def _async_reload_main(hass: HomeAssistant) -> None:
+    """Consumables read product names and codes, so they follow product changes."""
+    main = main_entry(hass)
+    if main is not None:
+        hass.config_entries.async_schedule_reload(main.entry_id)
+
+
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry[Inventory]) -> bool:
+    if is_catalog(entry):
+        return await hass.config_entries.async_unload_platforms(entry, [Platform.BUTTON])
     unloaded = await hass.config_entries.async_unload_platforms(entry, _PLATFORMS)
     if unloaded:
         await entry.runtime_data.async_close()
@@ -42,4 +63,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry[Inventory])
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry[Inventory]) -> None:
+    if is_catalog(entry):
+        _async_reload_main(hass)
+        return
     await Store(hass, 1, f"consumables.{entry.entry_id}").async_remove()

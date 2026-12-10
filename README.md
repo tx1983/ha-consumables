@@ -60,7 +60,9 @@ In the **I report it or get asked** mode, **Runs out soon** turns on 7 days befo
 
 ## Products
 
-Click **Add product** to describe something you buy: its name, other names you use in the shopping list, the stores where it may be bought, and its codes in each store. Several codes are separated by commas, most wanted first; store integrations take the first one in stock. Store integrations, such as MyOzon, then order that exact product, and never look for it in a store you did not select, even when it is sold out elsewhere.
+Click **Add product** to describe something you buy: its name, other names you use in the shopping list, the stores where it may be bought, and its codes in each store. Several codes are separated by commas, most wanted first; store integrations take the first one in stock.
+
+To keep a long product list tidy, add more entries of the integration: each is a product category shown as its own block. Products are found across all categories, and editing a product lets you move it to another category. Store integrations, such as MyOzon, then order that exact product, and never look for it in a store you did not select, even when it is sold out elsewhere.
 
 Each product gets an **Add to shopping list** button. To track its stock too, select the product in a consumable; the consumable then uses the product's name in the shopping list. Nothing is put in a store's cart by Consumables itself.
 

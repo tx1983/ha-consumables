@@ -2,6 +2,7 @@
 
 import math
 import re
+from types import MappingProxyType
 from typing import Any
 
 import voluptuous as vol
@@ -17,8 +18,10 @@ from homeassistant.config_entries import (
 from homeassistant.core import callback
 from homeassistant.helpers import selector
 
+from .catalog import is_catalog, main_entry, product_subentries
+
 from .const import (
-    ASK, DOMAIN, ITEM_TYPE, MANUAL, MAX_LIFETIME_DAYS, MAX_STOCK, OZON, PRODUCT_TYPE, RESET, RISE,
+    ASK, CONF_CATEGORY, CONF_KIND, DOMAIN, KIND_CATALOG, ITEM_TYPE, MANUAL, MAX_LIFETIME_DAYS, MAX_STOCK, OZON, PRODUCT_TYPE, RESET, RISE,
     STORE_CODES, UNSENSED,
 )
 from .products import normalize, split_aliases
@@ -85,10 +88,34 @@ class ConsumablesConfigFlow(ConfigFlow, domain=DOMAIN):
     @classmethod
     @callback
     def async_get_supported_subentry_types(cls, config_entry: ConfigEntry) -> dict[str, type[ConfigSubentryFlow]]:
+        if is_catalog(config_entry):
+            return {PRODUCT_TYPE: ProductFlow}
         return {PRODUCT_TYPE: ProductFlow, ITEM_TYPE: ConsumableFlow}
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        self._async_abort_entries_match()
+        # The shopping list and consumables are set up once; categories any number of times.
+        if main_entry(self.hass) is not None:
+            return await self.async_step_catalog()
+        return self.async_show_menu(step_id="user", menu_options=["consumables", "catalog"])
+
+    async def async_step_catalog(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        errors = {}
+        if user_input is not None:
+            name = user_input["name"].strip()
+            taken = {e.title.casefold() for e in self.hass.config_entries.async_entries(DOMAIN)}
+            if not name:
+                errors["name"] = "required"
+            elif name.casefold() in taken:
+                errors["name"] = "duplicate_category"
+            else:
+                return self.async_create_entry(title=name, data={CONF_KIND: KIND_CATALOG})
+        return self.async_show_form(
+            step_id="catalog", data_schema=vol.Schema({vol.Required("name"): str}), errors=errors,
+        )
+
+    async def async_step_consumables(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if main_entry(self.hass) is not None:
+            return self.async_abort(reason="already_configured")
         schema = vol.Schema({
             vol.Required("shopping_list"): selector.EntitySelector(
                 selector.EntitySelectorConfig(domain="todo", integration="shopping_list")
@@ -96,7 +123,7 @@ class ConsumablesConfigFlow(ConfigFlow, domain=DOMAIN):
         })
         if user_input is not None:
             return self.async_create_entry(title="Consumables", data=user_input)
-        return self.async_show_form(step_id="user", data_schema=schema)
+        return self.async_show_form(step_id="consumables", data_schema=schema)
 
 
 class ConsumableFlow(ConfigSubentryFlow):
@@ -112,7 +139,7 @@ class ConsumableFlow(ConfigSubentryFlow):
         entry = self._get_entry()
         current = None if new else self._get_reconfigure_subentry()
         errors = {}
-        products = {sub.subentry_id: sub.data["name"] for sub in entry.get_subentries_of_type(PRODUCT_TYPE)}
+        products = {sub.subentry_id: sub.data["name"] for _, sub in product_subentries(self.hass)}
         if user_input is not None:
             data = {key: value.strip() if isinstance(value, str) else value for key, value in user_input.items()}
             # A linked product gives its name to the shopping list item.
@@ -151,10 +178,17 @@ class ConsumableFlow(ConfigSubentryFlow):
         return self.async_show_form(
             step_id="user" if new else "reconfigure",
             data_schema=self.add_suggested_values_to_schema(
-                _schema(new, products), user_input or self._suggested(current, products)
+                _schema(new, self._labels()), user_input or self._suggested(current, products)
             ),
             errors=errors,
         )
+
+    def _labels(self) -> dict[str, str]:
+        """Products for the selector, with their category."""
+        return {
+            sub.subentry_id: f"{sub.data['name']} — {owner.title}" if is_catalog(owner) else sub.data["name"]
+            for owner, sub in product_subentries(self.hass)
+        }
 
     @staticmethod
     def _suggested(current: ConfigSubentry | None, products: dict[str, str]) -> dict[str, Any]:
@@ -164,7 +198,7 @@ class ConsumableFlow(ConfigSubentryFlow):
         return data
 
 
-_PRODUCT_SCHEMA = vol.Schema({
+_PRODUCT_FIELDS = {
     vol.Required("name"): str,
     vol.Optional("aliases"): str,
     vol.Required("stores", default=[OZON]): selector.SelectSelector(
@@ -175,7 +209,20 @@ _PRODUCT_SCHEMA = vol.Schema({
     ),
     vol.Optional("ozon_sku"): str,
     vol.Optional("perekrestok_plu"): str,
-})
+}
+
+
+def _product_schema(categories: dict[str, str] | None) -> vol.Schema:
+    if not categories:
+        return vol.Schema(_PRODUCT_FIELDS)
+    return vol.Schema(_PRODUCT_FIELDS | {
+        vol.Required(CONF_CATEGORY): selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=[selector.SelectOptionDict(value=key, label=name) for key, name in categories.items()],
+                mode=selector.SelectSelectorMode.DROPDOWN,
+            )
+        ),
+    })
 
 
 class ProductFlow(ConfigSubentryFlow):
@@ -191,12 +238,22 @@ class ProductFlow(ConfigSubentryFlow):
         self, user_input: dict[str, Any] | None, current: ConfigSubentry | None,
     ) -> SubentryFlowResult:
         entry = self._get_entry()
+        # Moving is offered only when editing and there is somewhere to move to.
+        categories = None
+        if current is not None:
+            categories = {
+                e.entry_id: e.title for e in self.hass.config_entries.async_entries(DOMAIN)
+                if e.entry_id == entry.entry_id or e.disabled_by is None and is_catalog(e)
+            }
+            if len(categories) < 2:
+                categories = None
         errors = {}
         if user_input is not None:
             data = {
                 key: stripped for key, value in user_input.items()
                 if (stripped := value.strip() if isinstance(value, str) else value)
             }
+            target = data.pop(CONF_CATEGORY, entry.entry_id)
             if not data.get("name"):
                 errors["name"] = "required"
             if not data.get("stores"):
@@ -212,8 +269,9 @@ class ProductFlow(ConfigSubentryFlow):
             for store, field in STORE_CODES.items():
                 if data.get(field) and store not in data.get("stores", ()):
                     errors[field] = "store_not_selected"
+            # Names must be unique across all categories: a list item means one product.
             taken = {
-                normalize(name) for sub in entry.get_subentries_of_type(PRODUCT_TYPE)
+                normalize(name) for _, sub in product_subentries(self.hass)
                 if current is None or sub.subentry_id != current.subentry_id
                 for name in (sub.data["name"], *split_aliases(sub.data.get("aliases")))
             }
@@ -224,12 +282,35 @@ class ProductFlow(ConfigSubentryFlow):
             if not errors:
                 if current is None:
                     return self.async_create_entry(title=data["name"], data=data)
+                if target != entry.entry_id:
+                    destination = self.hass.config_entries.async_get_entry(target)
+                    if destination is not None:
+                        _move_product(self.hass, entry, current, destination, data)
+                        return self.async_abort(reason="product_moved")
                 return self.async_update_and_abort(entry, current, title=data["name"], data=data)
 
+        suggested = user_input or (dict(current.data) if current else {})
+        if categories and CONF_CATEGORY not in suggested:
+            suggested = suggested | {CONF_CATEGORY: entry.entry_id}
         return self.async_show_form(
             step_id="user" if current is None else "reconfigure",
-            data_schema=self.add_suggested_values_to_schema(
-                _PRODUCT_SCHEMA, user_input or (dict(current.data) if current else {})
-            ),
+            data_schema=self.add_suggested_values_to_schema(_product_schema(categories), suggested),
             errors=errors,
         )
+
+
+def _move_product(
+    hass, source: ConfigEntry, current: ConfigSubentry, destination: ConfigEntry, data: dict[str, Any],
+) -> None:
+    """Recreate a product in another category and relink the consumables that use it."""
+    hass.config_entries.async_remove_subentry(source, current.subentry_id)
+    moved = ConfigSubentry(data=MappingProxyType(data), subentry_type=PRODUCT_TYPE, title=data["name"], unique_id=None)
+    hass.config_entries.async_add_subentry(destination, moved)
+    main = main_entry(hass)
+    if main is None:
+        return
+    for sub in main.get_subentries_of_type(ITEM_TYPE):
+        if sub.data.get("product") == current.subentry_id:
+            hass.config_entries.async_update_subentry(
+                main, sub, data=dict(sub.data) | {"product": moved.subentry_id},
+            )

@@ -3,9 +3,11 @@
 from homeassistant.components.button import ButtonEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import ASK, UNSENSED
+from .catalog import is_catalog, main_inventory
+from .const import ASK, PRODUCT_TYPE, UNSENSED
 from .entity import ConsumableEntity, ProductEntity
 from .products import Product
 from .runtime import Consumable, Inventory
@@ -14,13 +16,16 @@ from .runtime import Consumable, Inventory
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry[Inventory], add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    for item in entry.runtime_data.items.values():
-        if item.mode in UNSENSED:
-            add_entities([OpenedButton(entry.runtime_data, item)], config_subentry_id=item.id)
-        if item.mode == ASK:
-            add_entities([LowButton(entry.runtime_data, item)], config_subentry_id=item.id)
-    for product in entry.runtime_data.products.values():
-        add_entities([AddToListButton(entry.runtime_data, product)], config_subentry_id=product.id)
+    if not is_catalog(entry):
+        for item in entry.runtime_data.items.values():
+            if item.mode in UNSENSED:
+                add_entities([OpenedButton(entry.runtime_data, item)], config_subentry_id=item.id)
+            if item.mode == ASK:
+                add_entities([LowButton(entry.runtime_data, item)], config_subentry_id=item.id)
+    # Only this entry's own products: entities belong to the entry of their subentry.
+    for sub in entry.get_subentries_of_type(PRODUCT_TYPE):
+        product = Product.load(sub.subentry_id, sub.data)
+        add_entities([AddToListButton(product)], config_subentry_id=product.id)
 
 
 class OpenedButton(ConsumableEntity, ButtonEntity):
@@ -46,8 +51,11 @@ class LowButton(ConsumableEntity, ButtonEntity):
 class AddToListButton(ProductEntity, ButtonEntity):
     _attr_icon = "mdi:cart-plus"
 
-    def __init__(self, inventory: Inventory, product: Product) -> None:
-        super().__init__(inventory, product, "add_to_list")
+    def __init__(self, product: Product) -> None:
+        super().__init__(product, "add_to_list")
 
     async def async_press(self) -> None:
-        await self.inventory.async_add_product(self.product)
+        inventory = main_inventory(self.hass)
+        if inventory is None:
+            raise HomeAssistantError("Consumables: the entry with the shopping list is not loaded")
+        await inventory.async_add_product(self.product)

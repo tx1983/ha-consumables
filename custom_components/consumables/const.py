@@ -3,6 +3,10 @@
 DOMAIN = "consumables"
 ITEM_TYPE = "consumable"
 PRODUCT_TYPE = "product"
+# An entry of this kind is a product category: it holds products only.
+CONF_KIND = "kind"
+KIND_CATALOG = "catalog"
+CONF_CATEGORY = "category"
 OZON = "ozon"
 PEREKRESTOK = "perekrestok"
 # Stores and the product field with the store's own code.
