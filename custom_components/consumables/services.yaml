@@ -26,3 +26,16 @@ match_products:
       example: '["Молоко", "Кофе"]'
       selector:
         object:
+set_purchase_units:
+  fields:
+    uid:
+      required: true
+      selector:
+        text:
+    units:
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 10000
+          mode: box

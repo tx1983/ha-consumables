@@ -294,6 +294,37 @@ class Inventory:
             await self._async_reconcile(item)
             return "added" if item.stock.purchase.uid is not None else "pending"
 
+    async def async_set_purchase_units(self, uid: str, units: int) -> str | None:
+        """A store says how many units the purchase for this list item really brings."""
+        async with self._lock:
+            if self._stopped:
+                return None
+            for item in self.items.values():
+                stock = item.stock
+                purchase = stock.purchase
+                if purchase.uid == uid and uid not in purchase.credited:
+                    # Zero means the stock was already raised by hand: keep it.
+                    if purchase.quantity:
+                        await self._async_commit(
+                            item, replace(stock, purchase=replace(purchase, quantity=units))
+                        )
+                    return item.name
+                restock = purchase.restocks.get(uid)
+                if restock is not None:
+                    if restock.quantity:
+                        count = stock.count
+                        applied = restock.applied
+                        if applied is not None:
+                            base = count - applied
+                            applied = min(MAX_STOCK - base, units)
+                            count = base + applied
+                        restocks = purchase.restocks | {uid: Restock(units, applied)}
+                        await self._async_commit(item, replace(
+                            stock, count=count, purchase=replace(purchase, restocks=restocks),
+                        ))
+                    return item.name
+            return None
+
     async def async_set_replace_by(self, item: Consumable, value: date | None) -> None:
         async with self._lock:
             if not self._stopped:

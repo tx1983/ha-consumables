@@ -25,12 +25,19 @@ from .products import normalize, split_aliases
 
 
 def _ozon_sku(raw: str) -> str | None:
-    """Read an Ozon SKU from a bare number or a product link."""
-    raw = raw.strip()
-    if raw.isdigit():
-        return raw
-    match = re.search(r"/product/(?:[^/?#]*-)?(\d{5,})(?:[/?#]|$)", raw)
-    return match.group(1) if match else None
+    """Read Ozon SKUs, most wanted first, from numbers or product links separated by commas."""
+    skus = []
+    for part in re.split(r"[,;\s]+", raw.strip()):
+        if not part:
+            continue
+        if part.isdigit():
+            skus.append(part)
+            continue
+        match = re.search(r"/product/(?:[^/?#]*-)?(\d{5,})(?:[/?#]|$)", part)
+        if match is None:
+            return None
+        skus.append(match.group(1))
+    return ",".join(dict.fromkeys(skus)) or None
 
 
 def _schema(new: bool, products: dict[str, str]) -> vol.Schema:

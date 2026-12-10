@@ -10,7 +10,7 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, PURCHASE_LEAD_DAYS
+from .const import DOMAIN, MAX_STOCK, PURCHASE_LEAD_DAYS
 from .names import find_names
 from .products import match_product
 from .runtime import Consumable, Inventory
@@ -74,6 +74,24 @@ def async_register(hass: HomeAssistant) -> None:
                 "pack": pack,
             }
         return {"matches": matches}
+
+    async def set_purchase_units(call: ServiceCall) -> dict[str, Any]:
+        """For store integrations: the pack actually ordered for a list item."""
+        entries = hass.config_entries.async_loaded_entries(DOMAIN)
+        if not entries:
+            raise ServiceValidationError("Consumables is not loaded")
+        inventory: Inventory = entries[0].runtime_data
+        name = await inventory.async_set_purchase_units(call.data["uid"], call.data["units"])
+        return {"status": "updated" if name else "not_found", "name": name}
+
+    hass.services.async_register(
+        DOMAIN, "set_purchase_units", set_purchase_units,
+        vol.Schema({
+            vol.Required("uid"): cv.string,
+            vol.Required("units"): vol.All(vol.Coerce(int), vol.Range(min=1, max=MAX_STOCK)),
+        }),
+        supports_response=SupportsResponse.OPTIONAL,
+    )
 
     name = {vol.Required("name"): cv.string}
     hass.services.async_register(
