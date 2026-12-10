@@ -73,6 +73,7 @@
             "shopping_label": "Shopping list item (if no product is selected)",
             "ozon_sku": "Ozon product: SKUs or links separated by commas, most wanted first (optional)",
             "pack_size": "Units per pack",
+            "per_use": "Pieces per replacement",
             "initial_stock": "Unopened units at home",
             "mode": "How to detect a replacement",
             "source": "Resource sensor",
@@ -82,6 +83,9 @@
             "new_at_least": "New unit reads at least",
             "minimum_gain": "Minimum increase after replacement",
             "lifetime_days": "Service life, days (optional)"
+          },
+          "data_description": {
+            "per_use": "For example 2 for mop pads replaced as a pair. Stock is counted in replacements."
           }
         },
         "reconfigure": {
@@ -92,6 +96,7 @@
             "shopping_label": "Shopping list item (if no product is selected)",
             "ozon_sku": "Ozon product: SKUs or links separated by commas, most wanted first (optional)",
             "pack_size": "Units per pack",
+            "per_use": "Pieces per replacement",
             "mode": "How to detect a replacement",
             "source": "Resource sensor",
             "attribute": "Numeric sensor attribute (optional)",
@@ -100,6 +105,9 @@
             "new_at_least": "New unit reads at least",
             "minimum_gain": "Minimum increase after replacement",
             "lifetime_days": "Service life, days (optional)"
+          },
+          "data_description": {
+            "per_use": "For example 2 for mop pads replaced as a pair. Stock is counted in replacements."
           }
         }
       },

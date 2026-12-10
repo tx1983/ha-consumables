@@ -71,6 +71,8 @@ class Consumable:
         self.product = product
         self.label = product.name if product else subentry.data["shopping_label"]
         self.pack = subentry.data["pack_size"]
+        # Stock counts replacements; a pack is counted in pieces.
+        self.per_use = max(1, int(subentry.data.get("per_use") or 1))
         self.mode = subentry.data["mode"]
         self.source = subentry.data.get("source") if self.mode not in UNSENSED else None
         self.attribute = subentry.data.get("attribute") or None
@@ -89,6 +91,10 @@ class Consumable:
                 )
         self.remaining: float | None = None
         self.recent_rise: float | None = None
+
+    def uses(self, pieces: int) -> int:
+        """Replacements a purchase of this many pieces brings."""
+        return max(1, pieces // self.per_use) if pieces > 0 else 0
 
     @property
     def inputs(self) -> list[str | None]:
@@ -306,7 +312,7 @@ class Inventory:
                     # Zero means the stock was already raised by hand: keep it.
                     if purchase.quantity:
                         await self._async_commit(
-                            item, replace(stock, purchase=replace(purchase, quantity=units))
+                            item, replace(stock, purchase=replace(purchase, quantity=item.uses(units)))
                         )
                     return item.name
                 restock = purchase.restocks.get(uid)
@@ -316,9 +322,9 @@ class Inventory:
                         applied = restock.applied
                         if applied is not None:
                             base = count - applied
-                            applied = min(MAX_STOCK - base, units)
+                            applied = min(MAX_STOCK - base, item.uses(units))
                             count = base + applied
-                        restocks = purchase.restocks | {uid: Restock(units, applied)}
+                        restocks = purchase.restocks | {uid: Restock(item.uses(units), applied)}
                         await self._async_commit(item, replace(
                             stock, count=count, purchase=replace(purchase, restocks=restocks),
                         ))
@@ -483,7 +489,7 @@ class Inventory:
             match = find_item(items, item.label, (), open_only=True)
             if match is not None and match.uid in purchase.credited:
                 return
-            purchase = replace(purchase, quantity=item.pack, label=item.label)
+            purchase = replace(purchase, quantity=item.uses(item.pack), label=item.label)
             if match is not None:
                 await self._async_commit(item, replace(stock, purchase=bind(purchase, match)))
                 await self._async_process_linked(item, items)
