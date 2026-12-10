@@ -63,7 +63,6 @@ def _schema(new: bool, products: dict[str, str]) -> vol.Schema:
             )
         ),
         vol.Optional("shopping_label"): str,
-        vol.Optional("ozon_sku"): str,
         vol.Required("pack_size", default=1): vol.All(vol.Coerce(int), vol.Range(min=1, max=MAX_STOCK)),
         vol.Required("per_use", default=1): vol.All(vol.Coerce(int), vol.Range(min=1, max=MAX_STOCK)),
         vol.Required("mode", default=MANUAL): selector.SelectSelector(
@@ -147,14 +146,8 @@ class ConsumableFlow(ConfigSubentryFlow):
             for key in ("name", "shopping_label"):
                 if not data[key]:
                     errors[key] = "required"
-            if data.get("ozon_sku"):
-                sku = _ozon_sku(data["ozon_sku"])
-                if sku is None:
-                    errors["ozon_sku"] = "invalid_ozon_sku"
-                else:
-                    data["ozon_sku"] = sku
-            else:
-                data.pop("ozon_sku", None)
+            # Store codes belong to products; drop the old per-consumable SKU.
+            data.pop("ozon_sku", None)
             if any(sub != current and (products.get(sub.data.get("product")) or sub.data["shopping_label"]).casefold()
                    == data["shopping_label"].casefold()
                    for sub in entry.get_subentries_of_type(ITEM_TYPE)):

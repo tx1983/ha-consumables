@@ -52,7 +52,7 @@ Set thresholds in the sensor's own units. If the reading is stored in a numeric 
 
 Optionally, enter a **Service life, days**. Each detected replacement then sets **Replace by** to that many days ahead. When you first enable it, the unit in use is treated as new; correct **Replace by** if it is older. With empty stock, the purchase is requested 7 days before the date, even if the resource reading is still high. Without a service life you can still set **Replace by** by hand; the next replacement clears it.
 
-Optionally, enter Ozon SKUs or product links in **Ozon product**, separated by commas, most wanted first. Consumables only stores them with the consumable. Other integrations, such as MyOzon, read them to order that exact product when its shopping list title appears, trying them in order.
+To order an exact item in a store, pick a **Product** for the consumable: store codes are set on products only.
 
 **Pack size** is the number of pieces in one usual purchase; a store integration uses it to pick the pack. **Pieces per replacement** is how many pieces one replacement uses, usually 1. **Unopened stock** counts replacements: a purchase adds its pieces divided by pieces per replacement, rounded down.
 
