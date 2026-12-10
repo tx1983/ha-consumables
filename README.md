@@ -9,6 +9,7 @@ A custom Home Assistant integration that tracks unopened stock, monitors the rem
 - **Automatic shopping.** Add a purchase when stock runs out and, for items with a resource sensor, the remaining value falls below the purchase threshold.
 - **Service life.** Optionally set a service life in days, such as 90 for a toothbrush head. Each replacement sets a replace-by date, and a purchase is requested 7 days before it when stock is empty.
 - **No spare, no sensor.** For something like a large shampoo bottle, report that it is running low with a button or by voice. The integration learns how long a unit lasts and tells you when it is time to check.
+- **Products and stores.** List what you buy and the only stores that may sell it. Products work with or without stock tracking.
 - **Pack sizes.** Checking off a tracked purchase adds the configured quantity to stock. Unchecking the same item reverses its stock increase.
 - **Configuration through the UI.** Add multiple consumables to one integration. English and Russian translations are included.
 
@@ -51,11 +52,20 @@ Optionally, enter an Ozon SKU or product link in **Ozon product**. Consumables o
 
 In the **I report it or get asked** mode, **Runs out soon** turns on 7 days before **Replace by**. A notification can then ask whether the unit is really running low; the purchase is added only after you confirm. Press **Opened a new unit** when you start the next one. From then on, the service life is the average of the last three units.
 
+## Products
+
+Click **Add product** to describe something you buy: its name, other names you use in the shopping list, the stores where it may be bought, and its code in each store. Store integrations, such as MyOzon, then order that exact product, and never look for it in a store you did not select, even when it is sold out elsewhere.
+
+Each product gets an **Add to shopping list** button. To track its stock too, select the product in a consumable; the consumable then uses the product's name in the shopping list. Nothing is put in a store's cart by Consumables itself.
+
+An item that only mentions a product, such as "coffee filters" for "coffee", is not ordered as that product, but the store restriction still applies to it.
+
 ## Actions
 
 | Action | Description |
 | --- | --- |
 | `consumables.report_low` | Add the consumable with this `name` to the shopping list unless there is a spare. Returns `status`: `added`, `already_listed`, `in_stock`, `ambiguous` or `not_found`. |
+| `consumables.match_products` | For store integrations: the stores and product codes for the given shopping list `items`. |
 | `consumables.postpone` | Ask about the consumable with this `name` again in `days` days (14 by default). |
 
 `name` may be a part of the name, in any grammatical form, so it can come straight from a voice command:

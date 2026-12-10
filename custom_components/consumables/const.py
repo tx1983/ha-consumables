@@ -2,6 +2,11 @@
 
 DOMAIN = "consumables"
 ITEM_TYPE = "consumable"
+PRODUCT_TYPE = "product"
+OZON = "ozon"
+PEREKRESTOK = "perekrestok"
+# Stores and the product field with the store's own code.
+STORE_CODES = {OZON: "ozon_sku", PEREKRESTOK: "perekrestok_plu"}
 MANUAL = "manual"
 ASK = "ask"
 # Modes without a resource sensor.

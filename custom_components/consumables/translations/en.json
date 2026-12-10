@@ -11,6 +11,53 @@
     }
   },
   "config_subentries": {
+    "product": {
+      "entry_type": "Product",
+      "initiate_flow": {
+        "user": "Add product",
+        "reconfigure": "Edit product"
+      },
+      "step": {
+        "user": {
+          "title": "New product",
+          "data": {
+            "name": "Name",
+            "aliases": "Other names, comma-separated (optional)",
+            "stores": "Where it may be bought",
+            "ozon_sku": "Ozon product: SKU or link (optional)",
+            "perekrestok_plu": "Perekrestok product: PLU (optional)"
+          },
+          "data_description": {
+            "aliases": "What else this product is called in the shopping list.",
+            "stores": "The product is never looked for in other stores, even if it is sold out here."
+          }
+        },
+        "reconfigure": {
+          "title": "Edit product",
+          "data": {
+            "name": "Name",
+            "aliases": "Other names, comma-separated (optional)",
+            "stores": "Where it may be bought",
+            "ozon_sku": "Ozon product: SKU or link (optional)",
+            "perekrestok_plu": "Perekrestok product: PLU (optional)"
+          },
+          "data_description": {
+            "aliases": "What else this product is called in the shopping list.",
+            "stores": "The product is never looked for in other stores, even if it is sold out here."
+          }
+        }
+      },
+      "error": {
+        "required": "Fill in this field.",
+        "duplicate_product": "Another product already has this name.",
+        "invalid_ozon_sku": "This does not look like an Ozon SKU or product link.",
+        "invalid_plu": "A PLU contains digits only.",
+        "store_not_selected": "This store is not selected above."
+      },
+      "abort": {
+        "reconfigure_successful": "Settings updated."
+      }
+    },
     "consumable": {
       "entry_type": "Consumable",
       "initiate_flow": {
@@ -22,7 +69,8 @@
           "title": "New consumable",
           "data": {
             "name": "Name",
-            "shopping_label": "Shopping list item",
+            "product": "Product (optional)",
+            "shopping_label": "Shopping list item (if no product is selected)",
             "ozon_sku": "Ozon product: SKU or link (optional)",
             "pack_size": "Units per pack",
             "initial_stock": "Unopened units at home",
@@ -40,7 +88,8 @@
           "title": "Edit consumable",
           "data": {
             "name": "Name",
-            "shopping_label": "Shopping list item",
+            "product": "Product (optional)",
+            "shopping_label": "Shopping list item (if no product is selected)",
             "ozon_sku": "Ozon product: SKU or link (optional)",
             "pack_size": "Units per pack",
             "mode": "How to detect a replacement",
@@ -73,6 +122,12 @@
         "reset": "Reset and resource recovery",
         "rise": "Increase in remaining resource"
       }
+    },
+    "store": {
+      "options": {
+        "ozon": "Ozon",
+        "perekrestok": "Perekrestok"
+      }
     }
   },
   "entity": {
@@ -87,6 +142,9 @@
       },
       "low": {
         "name": "Running low"
+      },
+      "add_to_list": {
+        "name": "Add to shopping list"
       }
     },
     "sensor": {
@@ -130,6 +188,16 @@
         "days": {
           "name": "Days",
           "description": "Days until it asks again."
+        }
+      }
+    },
+    "match_products": {
+      "name": "Match products",
+      "description": "For store integrations: which products the list items mean and where they may be bought.",
+      "fields": {
+        "items": {
+          "name": "Items",
+          "description": "Shopping list items."
         }
       }
     }

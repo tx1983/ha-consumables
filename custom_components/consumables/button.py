@@ -1,4 +1,4 @@
-"""Report that a unit was replaced by hand or is running low."""
+"""Report a replaced or low unit, and add products to the shopping list."""
 
 from homeassistant.components.button import ButtonEntity
 from homeassistant.config_entries import ConfigEntry
@@ -6,7 +6,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import ASK, UNSENSED
-from .entity import ConsumableEntity
+from .entity import ConsumableEntity, ProductEntity
+from .products import Product
 from .runtime import Consumable, Inventory
 
 
@@ -18,6 +19,8 @@ async def async_setup_entry(
             add_entities([OpenedButton(entry.runtime_data, item)], config_subentry_id=item.id)
         if item.mode == ASK:
             add_entities([LowButton(entry.runtime_data, item)], config_subentry_id=item.id)
+    for product in entry.runtime_data.products.values():
+        add_entities([AddToListButton(entry.runtime_data, product)], config_subentry_id=product.id)
 
 
 class OpenedButton(ConsumableEntity, ButtonEntity):
@@ -38,3 +41,13 @@ class LowButton(ConsumableEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         await self.inventory.async_report_low(self.item)
+
+
+class AddToListButton(ProductEntity, ButtonEntity):
+    _attr_icon = "mdi:cart-plus"
+
+    def __init__(self, inventory: Inventory, product: Product) -> None:
+        super().__init__(inventory, product, "add_to_list")
+
+    async def async_press(self) -> None:
+        await self.inventory.async_add_product(self.product)

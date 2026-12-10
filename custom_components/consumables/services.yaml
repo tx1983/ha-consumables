@@ -19,3 +19,10 @@ postpone:
           min: 1
           max: 365
           mode: box
+match_products:
+  fields:
+    items:
+      required: true
+      example: '["Молоко", "Кофе"]'
+      selector:
+        object:

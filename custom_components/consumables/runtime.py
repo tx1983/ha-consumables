@@ -17,9 +17,10 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import (
-    ASK, ITEM_TYPE, LEARN_MIN_DAYS, LEARN_UNITS, MANUAL, MAX_STOCK, PURCHASE_LEAD_DAYS,
-    RESET, RISE, UNSENSED,
+    ASK, ITEM_TYPE, LEARN_MIN_DAYS, LEARN_UNITS, MANUAL, MAX_STOCK, PRODUCT_TYPE,
+    PURCHASE_LEAD_DAYS, RESET, RISE, UNSENSED,
 )
+from .products import Product
 from .purchase import ListItem, Purchase, Restock, ShoppingList, bind, find_item
 
 _LOGGER = logging.getLogger(__name__)
@@ -62,10 +63,13 @@ def _timestamp(state: State | None) -> float | None:
 class Consumable:
     """The settings and live resource of one consumable."""
 
-    def __init__(self, subentry: ConfigSubentry, saved: Mapping[str, Any] | None) -> None:
+    def __init__(
+        self, subentry: ConfigSubentry, saved: Mapping[str, Any] | None, product: Product | None = None,
+    ) -> None:
         self.id = subentry.subentry_id
         self.name = subentry.title
-        self.label = subentry.data["shopping_label"]
+        self.product = product
+        self.label = product.name if product else subentry.data["shopping_label"]
         self.pack = subentry.data["pack_size"]
         self.mode = subentry.data["mode"]
         self.source = subentry.data.get("source") if self.mode not in UNSENSED else None
@@ -170,6 +174,10 @@ class Inventory:
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         self.hass = hass
         self.subentries = entry.get_subentries_of_type(ITEM_TYPE)
+        self.products = {
+            sub.subentry_id: Product.load(sub.subentry_id, sub.data)
+            for sub in entry.get_subentries_of_type(PRODUCT_TYPE)
+        }
         self.shopping = ShoppingList(hass, entry.data["shopping_list"])
         self.store: Store[dict[str, Any]] = Store(hass, 1, f"consumables.{entry.entry_id}", atomic_writes=True)
         self.items: dict[str, Consumable] = {}
@@ -181,7 +189,9 @@ class Inventory:
     async def async_load(self) -> None:
         saved = await self.store.async_load() or {}
         for subentry in self.subentries:
-            item = Consumable(subentry, saved.get(subentry.subentry_id))
+            item = Consumable(
+                subentry, saved.get(subentry.subentry_id), self.products.get(subentry.data.get("product")),
+            )
             self.items[item.id] = item
             if item.source:
                 item.remaining = item.read_resource(self.hass.states.get(item.source))
@@ -257,6 +267,16 @@ class Inventory:
                 stock = item.installed(item.stock)
                 await self._async_commit(item, replace(stock, count=max(0, stock.count - 1)))
                 await self._async_reconcile(item)
+
+    async def async_add_product(self, product: Product) -> None:
+        """Put a product on the shopping list unless it is already there."""
+        async with self._lock:
+            if self._stopped:
+                return
+            items = await self.shopping.async_items()
+            title = product.name.strip().casefold()
+            if not any(not row.completed and row.title.strip().casefold() == title for row in items.values()):
+                await self.shopping.async_add(product.name)
 
     async def async_report_low(self, item: Consumable) -> str:
         """Someone says the unit in use is running low: buy one unless there is a spare."""
