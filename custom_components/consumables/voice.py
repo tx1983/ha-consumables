@@ -14,17 +14,51 @@ from .services import find_items
 
 _LOGGER = logging.getLogger(__name__)
 
-_NEW = r"\b(нов(ый|ую|ое|ые|ая|ого|ой|ых)|new)\b"
-
-# A sentence without "new" is accepted only for verbs that cannot mean much else.
+# Verbs that cannot mean much else are enough; the others need "new" next to them.
+_OPENED = (
+    "(открыл[а|и]|вскрыл[а|и]|распечатал[а|и]|распаковал[а|и]|откупорил[а|и]|почал[а|и]"
+    "|заменил[а|и]|поменял[а|и]|сменил[а|и])"
+)
+_TOOK = (
+    "(открыл[а|и]|вскрыл[а|и]|распечатал[а|и]|распаковал[а|и]|начал[а|и]|взял[а|и]|достал[а|и]"
+    "|поставил[а|и]|установил[а|и]|вставил[а|и]|надел[а|и]|повесил[а|и]|заменил[а|и]|поменял[а|и])"
+)
+_NEW_ONE = (
+    "(новый|новую|новая|новое|новые|нового|следующий|следующую|следующая|следующее|следующие"
+    "|другой|другую|другая|другое|другие|запасной|запасную|запасная|запасное|запасные|очередной|очередную|очередная|свежий|свежую|свежая)"
+)
+_START = "[отметь|запиши|запомни] [что] [я|мы]"
 _SENTENCES = {
     "ru": [
-        "[что] [я|мы] (открыл|открыла|открыли|распечатал|распечатала|распечатали|заменил|заменила|заменили"
-        "|поменял|поменяла|поменяли) {item}",
-        "[что] [я|мы] (поставил|поставила|поставили|начал|начала|начали) (новый|новую|новое|новые) {item}",
+        f"{_START} {_OPENED} {{item}}",
+        f"{_START} {_TOOK} {_NEW_ONE} {{item}}",
+        f"{{item}} [я|мы] {_OPENED}",
+        f"{{item}} [я|мы] {_TOOK} [на] {_NEW_ONE}",
+        f"[отметь|запиши|запомни] [что] (открыт|открыта|открыто|открыты|начат|начата|начато|начаты) {_NEW_ONE} {{item}}",
+        f"[в ход] (пошел|пошёл|пошла|пошло|пошли|начался|началась|началось|начались) {_NEW_ONE} {{item}}",
+        "(спиши|спишите|списать) {item}",
     ],
-    "en": ["[that] [I|we] [have] (opened|replaced|started) [a|the] new {item}"],
+    "en": [
+        "[that] [I|we] [have] (opened|replaced|started) [a|the] new {item}",
+        "[that] [I|we] [have] (changed|replaced) the {item}",
+        "(write off|use up) [a|one] {item}",
+    ],
 }
+
+# What gets into {item} besides the name: the sentence around it, and the packaging.
+_NOISE = re.compile(
+    r"\b(?:я|мы|что|отметь|запиши|запомни|и|new"
+    r"|нов(?:ый|ую|ое|ые|ая|ого|ой|ых)|следующ(?:ий|ую|ее|ие|ая|его)|очередн(?:ой|ую|ая)"
+    r"|друг(?:ой|ую|ая|ое|ие)|запасн(?:ой|ую|ая|ое|ые)|свеж(?:ий|ую|ая|ее|ие)|один|одну|одна|одно"
+    r"|законч(?:ился|илась|илось|ились)|конч(?:ился|илась|илось|ились))\b",
+    re.IGNORECASE,
+)
+_PACKAGING = re.compile(
+    r"^(?:пачк\w|упаковк\w|бутылк\w|бутылочк\w|флакон\w?|флакончик\w?|тюбик\w?"
+    r"|банк\w|баночк\w|рулон\w?|коробк\w|коробочк\w|баллон\w?|штук\w)\s+",
+    re.IGNORECASE,
+)
+
 _TEXT = {
     "ru": {
         "opened": "{name}: списал один, в запасе осталось {stock}.",
@@ -50,7 +84,7 @@ _TEXT = {
 async def async_opened(inventory: Inventory, spoken: str, language: str) -> str:
     """Write off a spare of what was named, and say what came of it."""
     text = _TEXT[language]
-    spoken = " ".join(re.sub(_NEW, " ", spoken, flags=re.IGNORECASE).split())
+    spoken = _PACKAGING.sub("", " ".join(_NOISE.sub(" ", spoken).split()))
     items = find_items(inventory, spoken)
     if len(items) != 1:
         key = "ambiguous" if items else "not_found"
