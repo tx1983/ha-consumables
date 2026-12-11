@@ -117,13 +117,14 @@ def _details_schema(mode: str, recipients: dict[str, str]) -> vol.Schema:
         fields[vol.Required("uses_per_unit")] = vol.All(vol.Coerce(int), vol.Range(min=1, max=MAX_STOCK))
     if mode not in UNSENSED:
         fields[vol.Required("depleted_below")] = vol.Coerce(float)
+        fields[vol.Optional("replace_below")] = vol.Coerce(float)
     if mode in (RESET, RISE):
         fields[vol.Required("new_at_least")] = vol.Coerce(float)
         fields[vol.Required("minimum_gain", default=1.0)] = vol.Coerce(float)
     if mode != SCHEDULE:
         lifetime = vol.Required if mode == LIFETIME else vol.Optional
         fields[lifetime("lifetime_days")] = vol.All(vol.Coerce(int), vol.Range(min=1, max=MAX_LIFETIME_DAYS))
-    if mode in (ASK, LIFETIME):
+    if mode in (ASK, LIFETIME) or mode not in UNSENSED:
         # Only these modes send questions and reminders.
         fields[vol.Optional("people")] = selector.SelectSelector(
             selector.SelectSelectorConfig(
@@ -280,6 +281,9 @@ class ConsumableFlow(ConfigSubentryFlow):
             gain = data.get("minimum_gain", 1.0)
             if not all(map(math.isfinite, (low, full, gain))) or not 0 < low < full or gain <= 0:
                 errors["base"] = "invalid_resource"
+            replace_below = data.get("replace_below")
+            if replace_below is not None and not 0 < replace_below < full:
+                errors["replace_below"] = "invalid_replace_below"
         if mode == USES and "use_minimum" in data and not data.get("attribute"):
             errors["attribute"] = "required"
         if errors:

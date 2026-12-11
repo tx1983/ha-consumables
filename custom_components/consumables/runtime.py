@@ -101,6 +101,10 @@ class Consumable:
         self.button = subentry.data.get("reset_button") if self.mode == RESET else None
         self.low = subentry.data.get("depleted_below", 0.0)
         self.full = subentry.data.get("new_at_least", 0.0)
+        # Remind to replace the unit below this, which may be later than buying a spare.
+        self.replace_below: float | None = (
+            subentry.data.get("replace_below") if self.mode not in UNSENSED else None
+        )
         self.minimum_gain = subentry.data.get("minimum_gain", 1.0)
         self.lifetime: int | None = subentry.data.get("lifetime_days") or None
         # Pieces used week by week, repeating from the given week.
@@ -220,6 +224,14 @@ class Consumable:
         return (
             self.mode == ASK and self.stock.count == 0 and not self.stock.low
             and self.stock.purchase.uid is None and self.due_soon
+        )
+
+    @property
+    def worn(self) -> bool:
+        """The resource says that the unit in use has to be replaced."""
+        return (
+            self.replace_below is not None and self.stock.pending_reset is None
+            and self.remaining is not None and self.remaining < self.replace_below
         )
 
     def read_resource(self, state: State | None) -> float | None:

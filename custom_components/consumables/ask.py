@@ -31,6 +31,8 @@ _TEXT = {
         "due_spare": "There is a spare at home.",
         "due_listed": "A new one is on the shopping list.",
         "due_none": "There is no spare.",
+        "worn_title": "🔧 {name}: time to replace",
+        "worn": "Resource left: {left}.",
         "today_title": "🔧 {name}: replace today",
         "today": "After replacing it, press Opened a new unit.",
     },
@@ -43,6 +45,8 @@ _TEXT = {
         "due_spare": "Запасной дома есть.",
         "due_listed": "Новый уже в списке покупок.",
         "due_none": "Запасного нет.",
+        "worn_title": "🔧 {name}: пора заменить",
+        "worn": "Осталось ресурса: {left}.",
         "today_title": "🔧 {name}: сегодня пора заменить",
         "today": "После замены нажмите «Открыл новый».",
     },
@@ -78,18 +82,25 @@ class Asker:
                     item, self.text["ask_title"].format(name=item.name), self.text["ask"], ask=True,
                 )
             elif item.mode == LIFETIME and item.days_left == PURCHASE_LEAD_DAYS:
-                if item.stock.count:
-                    message = self.text["due_spare"]
-                elif item.stock.purchase.uid is not None:
-                    message = self.text["due_listed"]
-                else:
-                    message = self.text["due_none"]
                 title = self.text["due_title"].format(name=item.name, date=f"{item.replace_by:%d.%m.%Y}")
-                await self._async_send(item, title, message)
+                await self._async_send(item, title, self._spare(item))
             elif item.mode == LIFETIME and item.days_left == 0:
                 await self._async_send(
                     item, self.text["today_title"].format(name=item.name), self.text["today"],
                 )
+            elif item.worn:
+                # Every day until the resource recovers after the replacement.
+                left = self.text["worn"].format(left=f"{item.remaining:g}")
+                await self._async_send(
+                    item, self.text["worn_title"].format(name=item.name), f"{left} {self._spare(item)}",
+                )
+
+    def _spare(self, item: Consumable) -> str:
+        if item.stock.count:
+            return self.text["due_spare"]
+        if item.stock.purchase.uid is not None:
+            return self.text["due_listed"]
+        return self.text["due_none"]
 
     async def _async_send(self, item: Consumable, title: str, message: str, *, ask: bool = False) -> None:
         data: dict[str, Any] = {"tag": self._tag(item)}

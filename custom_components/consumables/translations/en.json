@@ -35,7 +35,7 @@
     "step": {
       "init": {
         "title": "Questions and reminders",
-        "description": "Once a day, asks whether things without a spare or sensor are running out, and reminds about replacements by date.",
+        "description": "Once a day, asks whether things without a spare or sensor are running out, and reminds about replacements.",
         "data": {
           "notify": "Send to (empty: nowhere)",
           "notify_time": "Time",
@@ -154,7 +154,8 @@
             "new_at_least": "New unit reads at least",
             "minimum_gain": "Minimum increase after replacement",
             "lifetime_days": "Service life, days",
-            "people": "Who to remind (optional)"
+            "people": "Who to remind (optional)",
+            "replace_below": "Remind to replace below this resource value (optional)"
           },
           "data_description": {
             "weekly_use": "One number, or several that take turns week by week: “1, 2” is one piece this week and two the next. Written off on Sundays at 21:00.",
@@ -162,7 +163,8 @@
             "source": "To count uses, pick a sensor that gets a new value after each use, such as the last session of a toothbrush. Otherwise a sensor of the remaining resource.",
             "use_minimum": "For example 30 for the attribute duration_seconds: sessions shorter than 30 seconds do not count.",
             "lifetime_days": "Counted from the replacement. The Replace by date can be corrected afterwards.",
-            "people": "People and labels together: 👤 goes to that person’s phone, 🏷️ to everybody with that label. Empty: to what is chosen under Configure."
+            "people": "People and labels together: 👤 goes to that person’s phone, 🏷️ to everybody with that label. Empty: to what is chosen under Configure.",
+            "replace_below": "Once a day until the resource recovers. May be lower than the purchase threshold: buy a spare at 10, replace at 1."
           }
         }
       },
@@ -170,7 +172,8 @@
         "required": "Fill in this field.",
         "duplicate_label": "Another consumable already uses this shopping list item.",
         "invalid_resource": "Enter a positive purchase threshold below the new unit reading, and a positive minimum increase.",
-        "invalid_weekly_use": "Write whole numbers separated by commas, not all zero."
+        "invalid_weekly_use": "Write whole numbers separated by commas, not all zero.",
+        "invalid_replace_below": "It must be above zero and below the new unit reading."
       },
       "abort": {
         "reconfigure_successful": "Settings updated."
