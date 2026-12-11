@@ -153,14 +153,16 @@
             "depleted_below": "Buy below this resource value",
             "new_at_least": "New unit reads at least",
             "minimum_gain": "Minimum increase after replacement",
-            "lifetime_days": "Service life, days"
+            "lifetime_days": "Service life, days",
+            "people": "Who to remind (optional)"
           },
           "data_description": {
             "weekly_use": "One number, or several that take turns week by week: “1, 2” is one piece this week and two the next. Written off on Sundays at 21:00.",
             "weekly_from": "Any day of the week that the first number is for. Empty means this week.",
             "source": "To count uses, pick a sensor that gets a new value after each use, such as the last session of a toothbrush. Otherwise a sensor of the remaining resource.",
             "use_minimum": "For example 30 for the attribute duration_seconds: sessions shorter than 30 seconds do not count.",
-            "lifetime_days": "Counted from the replacement. The Replace by date can be corrected afterwards."
+            "lifetime_days": "Counted from the replacement. The Replace by date can be corrected afterwards.",
+            "people": "One or more people: it goes to their phones. Empty: to what is chosen under Configure."
           }
         }
       },

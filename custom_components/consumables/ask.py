@@ -7,7 +7,9 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_time_change
+from homeassistant.util import slugify
 
 from .const import (
     CONF_NOTIFY, CONF_NOTIFY_TIME, CONF_NOTIFY_URL, DEFAULT_NOTIFY_TIME, LIFETIME,
@@ -48,6 +50,25 @@ _TEXT = {
 }
 
 
+def phones(hass: HomeAssistant, people: list[str]) -> list[str]:
+    """Notify actions of these people's phones; watches only repeat what the phone shows."""
+    registry = er.async_get(hass)
+    found: dict[str, None] = {}
+    for person in people:
+        state = hass.states.get(person)
+        if state is None:
+            continue
+        for tracker in state.attributes.get("device_trackers", []):
+            row = registry.async_get(tracker)
+            entry = row and row.config_entry_id and hass.config_entries.async_get_entry(row.config_entry_id)
+            if not entry or entry.domain != "mobile_app":
+                continue
+            service = f"mobile_app_{slugify(entry.data.get('device_name', ''))}"
+            if "watch" not in service and hass.services.has_service("notify", service):
+                found[f"notify.{service}"] = None
+    return list(found)
+
+
 class Asker:
     """Send the questions once a day and act on the answers."""
 
@@ -60,7 +81,7 @@ class Asker:
         self.text = _TEXT["ru" if hass.config.language == "ru" else "en"]
 
     def async_start(self) -> list[CALLBACK_TYPE]:
-        if not self.target:
+        if not self.target and not any(item.people for item in self.inventory.items.values()):
             return []
         at = time.fromisoformat(self.time)
         return [
@@ -99,14 +120,22 @@ class Asker:
                 {"action": f"{_YES}|{item.id}", "title": self.text["yes"]},
                 {"action": f"{_LATER}|{item.id}", "title": self.text["later"]},
             ]
-        await self._async_notify({"title": title, "message": message, "data": data})
+        await self._async_notify(item, {"title": title, "message": message, "data": data})
 
-    async def _async_notify(self, payload: dict[str, Any]) -> None:
-        domain, service = self.target.split(".", 1)
-        try:
-            await self.hass.services.async_call(domain, service, payload, blocking=True)
-        except HomeAssistantError as err:
-            _LOGGER.warning("Could not notify through %s: %s", self.target, err)
+    def _targets(self, item: Consumable) -> list[str]:
+        """The people chosen for this consumable, or else everybody."""
+        targets = phones(self.hass, item.people)
+        if item.people and not targets:
+            _LOGGER.warning("No phone found for %s, notifying everybody about %s", item.people, item.name)
+        return targets or ([self.target] if self.target else [])
+
+    async def _async_notify(self, item: Consumable, payload: dict[str, Any]) -> None:
+        for target in self._targets(item):
+            domain, service = target.split(".", 1)
+            try:
+                await self.hass.services.async_call(domain, service, payload, blocking=True)
+            except HomeAssistantError as err:
+                _LOGGER.warning("Could not notify through %s: %s", target, err)
 
     async def _async_answer(self, event: Event) -> None:
         answer, _, key = str(event.data.get("action") or "").partition("|")
@@ -117,7 +146,7 @@ class Asker:
             await self.inventory.async_report_low(item)
         else:
             await self.inventory.async_postpone(item, POSTPONE_DAYS)
-        await self._async_notify({"message": "clear_notification", "data": {"tag": self._tag(item)}})
+        await self._async_notify(item, {"message": "clear_notification", "data": {"tag": self._tag(item)}})
 
     @staticmethod
     def _tag(item: Consumable) -> str:

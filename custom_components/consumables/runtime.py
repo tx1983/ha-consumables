@@ -110,6 +110,7 @@ class Consumable:
         start = subentry.data.get("weekly_from")
         self.weekly_from = _monday(date.fromisoformat(start) if start else date(2026, 1, 5))
         self.uses_per_unit = int(subentry.data.get("uses_per_unit") or 0) if self.mode == USES else 0
+        self.people: list[str] = subentry.data.get("people") or []
         self.use_minimum: float | None = subentry.data.get("use_minimum")
         if saved is None:
             self.stock = Stock(subentry.data.get("initial_stock", 0))

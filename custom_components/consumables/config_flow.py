@@ -122,6 +122,11 @@ def _details_schema(mode: str) -> vol.Schema:
     if mode != SCHEDULE:
         lifetime = vol.Required if mode == LIFETIME else vol.Optional
         fields[lifetime("lifetime_days")] = vol.All(vol.Coerce(int), vol.Range(min=1, max=MAX_LIFETIME_DAYS))
+    if mode in (ASK, LIFETIME):
+        # Only these modes send questions and reminders.
+        fields[vol.Optional("people")] = selector.EntitySelector(
+            selector.EntitySelectorConfig(domain="person", multiple=True)
+        )
     return vol.Schema(fields)
 
 
