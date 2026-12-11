@@ -1,9 +1,12 @@
 """Reconcile purchases through Home Assistant's public to-do actions."""
 
 from dataclasses import dataclass, field, replace
+import logging
 
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
+
+_LOGGER = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -64,6 +67,23 @@ class ShoppingList:
         await self.hass.services.async_call(
             "todo", "add_item", {"entity_id": self.entity_id, "item": title}, blocking=True
         )
+        await self._async_tell(title)
+
+    async def _async_tell(self, title: str) -> None:
+        """Show in Home Assistant's own notifications what was added."""
+        russian = self.hass.config.language == "ru"
+        list_name = "список покупок" if russian else "shopping list"
+        link = f"[{list_name}](/todo?entity_id={self.entity_id})"
+        try:
+            await self.hass.services.async_call("persistent_notification", "create", {
+                "title": "🛒 Список покупок" if russian else "🛒 Shopping list",
+                "message": f"В {link} добавлено: **{title}**" if russian else f"Added to the {link}: **{title}**",
+                # One notification per item: adding it again replaces the old one.
+                "notification_id": f"consumables_added_{title.strip().casefold()}",
+            }, blocking=True)
+        except HomeAssistantError as err:
+            # The item is on the list: a missing notification must not undo that.
+            _LOGGER.warning("Could not show a notification about %s: %s", title, err)
 
 
 def find_item(
