@@ -8,7 +8,7 @@ from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 
-from .const import DOMAIN, MAX_STOCK, POSTPONE_DAYS
+from .const import CANCELLED, DOMAIN, MAX_STOCK, ORDERED, POSTPONE_DAYS, RECEIVED
 from .names import find_names
 from .catalog import main_inventory
 from .products import match_product
@@ -90,6 +90,27 @@ def async_register(hass: HomeAssistant) -> None:
         name = await inventory.async_set_purchase_units(call.data["uid"], call.data["units"])
         return {"status": "updated" if name else "not_found", "name": name}
 
+    async def report_order(call: ServiceCall) -> dict[str, Any]:
+        """For store integrations: an order was placed, received or cancelled."""
+        inventory: Inventory | None = main_inventory(hass)
+        if inventory is None:
+            raise ServiceValidationError("Consumables is not loaded")
+        data = dict(call.data)
+        status, name = await inventory.async_report_order(data.pop("order"), data.pop("status"), **data)
+        return {"status": status, "name": name}
+
+    hass.services.async_register(
+        DOMAIN, "report_order", report_order,
+        vol.Schema({
+            vol.Required("order"): cv.string,
+            vol.Required("status"): vol.In((ORDERED, RECEIVED, CANCELLED)),
+            vol.Optional("uid"): cv.string,
+            vol.Optional("title"): cv.string,
+            vol.Optional("store"): cv.string,
+            vol.Optional("code"): cv.string,
+        }),
+        supports_response=SupportsResponse.OPTIONAL,
+    )
     hass.services.async_register(
         DOMAIN, "set_purchase_units", set_purchase_units,
         vol.Schema({

@@ -46,3 +46,27 @@ set_purchase_units:
           min: 1
           max: 10000
           mode: box
+report_order:
+  fields:
+    order:
+      required: true
+      selector:
+        text:
+    status:
+      required: true
+      selector:
+        select:
+          options: [ordered, received, cancelled]
+    uid:
+      selector:
+        text:
+    title:
+      selector:
+        text:
+    store:
+      example: ozon
+      selector:
+        text:
+    code:
+      selector:
+        text:

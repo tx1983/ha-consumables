@@ -17,13 +17,13 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import (
-    ASK, ITEM_TYPE, LEARN_MIN_DAYS, LEARN_UNITS, LIFETIME, MANUAL, MAX_STOCK,
-    PURCHASE_LEAD_DAYS, RESET, RISE, SAME_USE_SECONDS, SCHEDULE, OPENED_BY_HAND, UNSENSED, USES,
+    ASK, CANCELLED, ITEM_TYPE, KEEP_ORDERS, LEARN_MIN_DAYS, LEARN_UNITS, LIFETIME, MANUAL, MAX_STOCK,
+    ORDERED, PURCHASE_LEAD_DAYS, RECEIVED, RESET, RISE, SAME_USE_SECONDS, SCHEDULE, OPENED_BY_HAND, UNSENSED, USES,
     WEEK_DONE_HOUR,
 )
 from .catalog import all_products
 from .products import Product
-from .purchase import ListItem, Purchase, Restock, ShoppingList, bind, find_item
+from .purchase import ListItem, Purchase, Restock, ShoppingList, Transit, bind, find_item
 
 _LOGGER = logging.getLogger(__name__)
 _NO_STATE = ("unknown", "unavailable")
@@ -48,6 +48,20 @@ class Stock:
     # Uses of the unit in place, and the sensor value that gave the last one.
     uses: int = 0
     last_use: str | None = None
+    # Orders on their way, oldest first, and the ones that are over.
+    transit: dict[str, Transit] = field(default_factory=dict)
+    handled: tuple[str, ...] = ()
+
+    @property
+    def on_the_way(self) -> int:
+        return sum(order.quantity for order in self.transit.values())
+
+    def without_transit(self, key: str) -> "Stock":
+        """The order is over, whatever came of it."""
+        return replace(
+            self, transit={other: order for other, order in self.transit.items() if other != key},
+            handled=(*(other for other in self.handled if other != key), key)[-KEEP_ORDERS:],
+        )
 
     @classmethod
     def load(cls, stored: Mapping[str, Any]) -> "Stock":
@@ -60,6 +74,8 @@ class Stock:
             purchase["existing_ids"] = tuple(purchase["existing_ids"])
         return cls(**(dict(stored) | {
             "purchase": Purchase(**purchase), "lasted": tuple(stored.get("lasted", ())),
+            "transit": {key: Transit(**order) for key, order in stored.get("transit", {}).items()},
+            "handled": tuple(stored.get("handled", ())),
         }))
 
 
@@ -202,7 +218,7 @@ class Consumable:
 
     @property
     def needs_purchase(self) -> bool:
-        if self.stock.count > self.reorder_at:
+        if self.stock.count + self.stock.on_the_way > self.reorder_at:
             return False
         if self.reorder_at:
             return True
@@ -222,7 +238,7 @@ class Consumable:
     def should_ask(self) -> bool:
         """The unit in use has probably run low, but only a person can tell."""
         return (
-            self.mode == ASK and self.stock.count == 0 and not self.stock.low
+            self.mode == ASK and self.stock.count + self.stock.on_the_way == 0 and not self.stock.low
             and self.stock.purchase.uid is None and self.due_soon
         )
 
@@ -335,11 +351,14 @@ class Inventory:
             if self._stopped:
                 return
             stock = item.stock
+            if count > stock.count:
+                # What was on its way is in this count.
+                stock = self._take_transit(stock, count - stock.count)
             purchase = stock.purchase
-            if count > stock.count and (purchase.uid is not None or purchase.existing_ids is not None):
+            if count > item.stock.count and (purchase.uid is not None or purchase.existing_ids is not None):
                 # The new count already includes the restock. A checkmark can still close the list item.
                 purchase = replace(purchase, quantity=0)
-            if count > stock.count:
+            if count > item.stock.count:
                 purchase = replace(purchase, restocks={
                     uid: replace(restock, quantity=0) if restock.applied is None else restock
                     for uid, restock in purchase.restocks.items()
@@ -383,6 +402,8 @@ class Inventory:
             stock = item.stock
             if stock.count > 0:
                 return "in_stock"
+            if stock.on_the_way:
+                return "on_the_way"
             if stock.purchase.uid is not None:
                 return "already_listed"
             await self._async_commit(
@@ -421,6 +442,148 @@ class Inventory:
                         ))
                     return item.name
             return None
+
+    @staticmethod
+    def _take_transit(stock: Stock, quantity: int, *, newest: bool = False) -> Stock:
+        """Remove this much from the orders on their way."""
+        for key in sorted(stock.transit, key=list(stock.transit).index, reverse=newest):
+            order = stock.transit[key]
+            if order.quantity > quantity:
+                if quantity > 0:
+                    stock = replace(stock, transit=stock.transit | {
+                        key: replace(order, quantity=order.quantity - quantity),
+                    })
+                break
+            quantity -= order.quantity
+            stock = stock.without_transit(key)
+        return stock
+
+    async def async_report_ordered(self, item: Consumable) -> None:
+        """Someone ordered it themselves."""
+        async with self._lock:
+            if not self._stopped:
+                await self._async_order(item, self._own_key())
+
+    async def async_report_received(self, item: Consumable) -> None:
+        """Someone received the oldest order."""
+        async with self._lock:
+            if not self._stopped and item.stock.transit:
+                await self._async_receive(item, next(iter(item.stock.transit)))
+
+    async def async_set_on_the_way(self, item: Consumable, quantity: int) -> None:
+        """Correct by hand how much is on its way."""
+        async with self._lock:
+            if self._stopped:
+                return
+            stock = item.stock
+            change = quantity - stock.on_the_way
+            if change < 0:
+                await self._async_commit(item, self._take_transit(stock, -change, newest=True))
+                await self._async_reconcile(item)
+            elif change > 0 and stock.transit:
+                key, order = list(stock.transit.items())[-1]
+                order = replace(order, quantity=order.quantity + change)
+                await self._async_commit(item, replace(stock, transit=stock.transit | {key: order}))
+            elif change > 0:
+                await self._async_order(item, self._own_key(), change)
+
+    @staticmethod
+    def _own_key() -> str:
+        return f"own:{dt_util.utcnow().timestamp()}"
+
+    async def async_report_order(
+        self, key: str, status: str, *, uid: str | None = None, title: str | None = None,
+        store: str | None = None, code: str | None = None,
+    ) -> tuple[str, str | None]:
+        """A store says what became of an order; saying it again changes nothing."""
+        async with self._lock:
+            if self._stopped:
+                return "unavailable", None
+            for item in self.items.values():
+                if key in item.stock.handled or key in item.stock.transit and status == ORDERED:
+                    return "unchanged", item.name
+                if key in item.stock.transit:
+                    if status == RECEIVED:
+                        await self._async_receive(item, key)
+                    else:
+                        await self._async_cancel(item, key)
+                    return status, item.name
+            if status == CANCELLED:
+                return "not_found", None
+            listed = None
+            if uid is not None:
+                for item in self.items.values():
+                    restock = item.stock.purchase.restocks.get(uid)
+                    if restock is not None and restock.applied is not None:
+                        # Ticked off as bought, so it is in stock already.
+                        return "unchanged", item.name
+                listed = next((item for item in self.items.values() if item.stock.purchase.uid == uid), None)
+            item = listed or self._ordered_item(title, store, code)
+            if item is None:
+                return "not_found", None
+            if listed is None and (
+                # Nobody waits for it, or it may have been counted long ago.
+                status == RECEIVED or item.stock.purchase.uid is None and not item.needs_purchase
+            ):
+                return "ignored", item.name
+            await self._async_order(item, key)
+            if status == RECEIVED and key in item.stock.transit:
+                await self._async_receive(item, key)
+            return status, item.name
+
+    def _ordered_item(self, title: str | None, store: str | None, code: str | None) -> Consumable | None:
+        for item in self.items.values():
+            if item.product is not None and store is not None and code is not None:
+                if code in [part.strip() for part in item.product.codes.get(store, "").split(",")]:
+                    return item
+        if title is None:
+            return None
+        wanted = title.strip().casefold()
+        return next((item for item in self.items.values() if item.label.strip().casefold() == wanted), None)
+
+    async def _async_order(self, item: Consumable, key: str, quantity: int | None = None) -> None:
+        """It is on its way: off the list, but not in stock yet."""
+        stock = item.stock
+        purchase = stock.purchase
+        uid = purchase.uid
+        if quantity is None:
+            # A store may have told how much the purchase brings; zero is already in stock.
+            quantity = purchase.quantity if uid is not None else 1
+        closed = replace(
+            purchase.without_order, dismissed=False,
+            credited=(*purchase.credited, uid) if uid is not None else purchase.credited,
+        )
+        if quantity:
+            stock = replace(stock, transit=stock.transit | {key: Transit(quantity, uid)})
+        else:
+            stock = stock.without_transit(key)
+        await self._async_commit(item, replace(stock, purchase=closed))
+        if uid is not None:
+            await self._async_tick_off(item, uid, True)
+
+    async def _async_receive(self, item: Consumable, key: str) -> None:
+        stock = item.stock
+        count = min(MAX_STOCK, stock.count + stock.transit[key].quantity)
+        await self._async_commit(item, replace(stock.without_transit(key), count=count, low=False))
+
+    async def _async_cancel(self, item: Consumable, key: str) -> None:
+        """It will not come: buy it again if it is still needed."""
+        uid = item.stock.transit[key].uid
+        stock = item.stock.without_transit(key)
+        purchase = replace(
+            stock.purchase, dismissed=False,
+            credited=tuple(other for other in stock.purchase.credited if other != uid),
+        )
+        await self._async_commit(item, replace(stock, purchase=purchase))
+        if uid is not None and item.needs_purchase and purchase.uid is None:
+            await self._async_tick_off(item, uid, False)
+        await self._async_reconcile(item)
+
+    async def _async_tick_off(self, item: Consumable, uid: str, completed: bool) -> None:
+        try:
+            await self.shopping.async_set_completed(uid, completed)
+        except HomeAssistantError as err:
+            _LOGGER.debug("Could not update the list item of %s: %s", item.name, err)
 
     async def async_postpone(self, item: Consumable, days: int) -> None:
         """Ask again this many days from now."""

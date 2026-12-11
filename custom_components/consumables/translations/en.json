@@ -206,6 +206,9 @@
     "number": {
       "stock": {
         "name": "Unopened stock"
+      },
+      "on_the_way": {
+        "name": "On the way"
       }
     },
     "button": {
@@ -217,6 +220,12 @@
       },
       "add_to_list": {
         "name": "Add to shopping list"
+      },
+      "ordered": {
+        "name": "Already ordered"
+      },
+      "received": {
+        "name": "Received"
       }
     },
     "sensor": {
@@ -294,6 +303,36 @@
         "name": {
           "name": "Name",
           "description": "The consumable. A part of its name is enough."
+        }
+      }
+    },
+    "report_order": {
+      "name": "Order status",
+      "description": "For store integrations: an order was placed, received or cancelled.",
+      "fields": {
+        "order": {
+          "name": "Order",
+          "description": "What identifies the order the next time."
+        },
+        "status": {
+          "name": "Status",
+          "description": "ordered, received or cancelled."
+        },
+        "uid": {
+          "name": "List item",
+          "description": "Identifier of the shopping list item."
+        },
+        "title": {
+          "name": "Title",
+          "description": "Title of the shopping list item."
+        },
+        "store": {
+          "name": "Store",
+          "description": "For example, ozon."
+        },
+        "code": {
+          "name": "Product code",
+          "description": "The code of the product in this store."
         }
       }
     }

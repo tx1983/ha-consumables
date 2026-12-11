@@ -29,6 +29,7 @@ _TEXT = {
         "later": "Still enough",
         "due_title": "🔧 {name}: replace by {date}",
         "due_spare": "There is a spare at home.",
+        "due_coming": "A new one is on its way.",
         "due_listed": "A new one is on the shopping list.",
         "due_none": "There is no spare.",
         "worn_title": "🔧 {name}: time to replace",
@@ -43,6 +44,7 @@ _TEXT = {
         "later": "Ещё есть",
         "due_title": "🔧 {name}: заменить до {date}",
         "due_spare": "Запасной дома есть.",
+        "due_coming": "Новый уже едет.",
         "due_listed": "Новый уже в списке покупок.",
         "due_none": "Запасного нет.",
         "worn_title": "🔧 {name}: пора заменить",
@@ -98,6 +100,8 @@ class Asker:
     def _spare(self, item: Consumable) -> str:
         if item.stock.count:
             return self.text["due_spare"]
+        if item.stock.on_the_way:
+            return self.text["due_coming"]
         if item.stock.purchase.uid is not None:
             return self.text["due_listed"]
         return self.text["due_none"]

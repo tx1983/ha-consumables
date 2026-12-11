@@ -30,6 +30,12 @@ WEEK_DONE_HOUR = 21
 # Uses closer together than this are one use reported twice.
 SAME_USE_SECONDS = 60
 MAX_STOCK = 10000
+# What a store says about an order.
+ORDERED = "ordered"
+RECEIVED = "received"
+CANCELLED = "cancelled"
+# Orders that are over, kept so that they are not counted again.
+KEEP_ORDERS = 50
 MAX_LIFETIME_DAYS = 3650
 # A purchase is due this many days before the replace-by date.
 PURCHASE_LEAD_DAYS = 7

@@ -15,15 +15,21 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry[Inventory], add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     for item in entry.runtime_data.items.values():
-        add_entities([StockNumber(entry.runtime_data, item)], config_subentry_id=item.id)
+        add_entities(
+            [StockNumber(entry.runtime_data, item), TransitNumber(entry.runtime_data, item)],
+            config_subentry_id=item.id,
+        )
 
 
-class StockNumber(ConsumableEntity, NumberEntity):
+class CountNumber(ConsumableEntity, NumberEntity):
     _attr_mode = NumberMode.BOX
-    _attr_icon = "mdi:package-variant-closed"
     _attr_native_min_value = 0
     _attr_native_max_value = MAX_STOCK
     _attr_native_step = 1
+
+
+class StockNumber(CountNumber):
+    _attr_icon = "mdi:package-variant-closed"
 
     def __init__(self, inventory: Inventory, item: Consumable) -> None:
         super().__init__(inventory, item, "stock")
@@ -36,3 +42,21 @@ class StockNumber(ConsumableEntity, NumberEntity):
         if not 0 <= value <= MAX_STOCK or value % 1:
             raise HomeAssistantError("Stock must be a whole, non-negative number")
         await self.inventory.async_set_stock(self.item, int(value))
+
+
+class TransitNumber(CountNumber):
+    """Ordered but not received yet."""
+
+    _attr_icon = "mdi:truck-delivery-outline"
+
+    def __init__(self, inventory: Inventory, item: Consumable) -> None:
+        super().__init__(inventory, item, "on_the_way")
+
+    @property
+    def native_value(self) -> int:
+        return self.item.stock.on_the_way
+
+    async def async_set_native_value(self, value: float) -> None:
+        if not 0 <= value <= MAX_STOCK or value % 1:
+            raise HomeAssistantError("It must be a whole, non-negative number")
+        await self.inventory.async_set_on_the_way(self.item, int(value))

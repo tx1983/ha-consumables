@@ -18,6 +18,10 @@ async def async_setup_entry(
 ) -> None:
     if not is_catalog(entry):
         for item in entry.runtime_data.items.values():
+            add_entities(
+                [OrderedButton(entry.runtime_data, item), ReceivedButton(entry.runtime_data, item)],
+                config_subentry_id=item.id,
+            )
             if item.mode in OPENED_BY_HAND:
                 add_entities([OpenedButton(entry.runtime_data, item)], config_subentry_id=item.id)
             if item.mode == ASK:
@@ -36,6 +40,26 @@ class OpenedButton(ConsumableEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         await self.inventory.async_replace_manually(self.item)
+
+
+class OrderedButton(ConsumableEntity, ButtonEntity):
+    _attr_icon = "mdi:truck-delivery-outline"
+
+    def __init__(self, inventory: Inventory, item: Consumable) -> None:
+        super().__init__(inventory, item, "ordered")
+
+    async def async_press(self) -> None:
+        await self.inventory.async_report_ordered(self.item)
+
+
+class ReceivedButton(ConsumableEntity, ButtonEntity):
+    _attr_icon = "mdi:package-down"
+
+    def __init__(self, inventory: Inventory, item: Consumable) -> None:
+        super().__init__(inventory, item, "received")
+
+    async def async_press(self) -> None:
+        await self.inventory.async_report_received(self.item)
 
 
 class LowButton(ConsumableEntity, ButtonEntity):

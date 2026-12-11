@@ -79,6 +79,7 @@ An item that only mentions a product, such as "coffee filters" for "coffee", is 
 | `consumables.report_opened` | Take one unit of the consumable with this `name` out of stock, like **Opened a new unit**. `status` is `opened`, `automatic` (a sensor counts it), `ambiguous` or `not_found`. |
 | `consumables.match_products` | For store integrations: the stores and product codes for the given shopping list `items`. |
 | `consumables.postpone` | Ask about the consumable with this `name` again in `days` days (14 by default). |
+| `consumables.report_order` | For store integrations: an `order` is `ordered`, `received` or `cancelled`. The product is found by the list item `uid` or `title`, or by its `code` in a `store`. |
 | `consumables.set_purchase_units` | For store integrations: how many pieces the purchase for the shopping list item with this `uid` really brings (`units`). |
 
 `name` may be a part of the name, in any grammatical form, so it can come straight from a voice command:
@@ -102,6 +103,8 @@ Assist also understands "I opened a new shampoo" without any automation.
 | Entity | Description |
 | --- | --- |
 | **Unopened stock** | Number of spare units. Edit this number to correct the physical count. |
+| **On the way** | Ordered but not received yet, not bought again meanwhile. Editable. |
+| **Already ordered**, **Received** | Buttons for orders no store integration follows. |
 | **Remaining resource** | Reading from the selected sensor in the automatic modes. |
 | **Opened a new unit** | Button that subtracts one spare unit in the modes without a sensor. |
 | **Running low** | Button that adds a purchase in the **I report it or get asked** mode. |

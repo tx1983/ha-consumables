@@ -18,6 +18,14 @@ class Restock:
 
 
 @dataclass(frozen=True)
+class Transit:
+    """An order on its way, and the list item it closed."""
+
+    quantity: int
+    uid: str | None = None
+
+
+@dataclass(frozen=True)
 class Purchase:
     """Track one outstanding restock and previously credited list items."""
 
@@ -68,6 +76,12 @@ class ShoppingList:
             "todo", "add_item", {"entity_id": self.entity_id, "item": title}, blocking=True
         )
         await self._async_tell(title)
+
+    async def async_set_completed(self, uid: str, completed: bool) -> None:
+        await self.hass.services.async_call("todo", "update_item", {
+            "entity_id": self.entity_id, "item": uid,
+            "status": "completed" if completed else "needs_action",
+        }, blocking=True)
 
     async def _async_tell(self, title: str) -> None:
         """Show in Home Assistant's own notifications what was added."""

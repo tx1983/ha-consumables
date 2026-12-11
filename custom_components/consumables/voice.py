@@ -63,6 +63,7 @@ _TEXT = {
     "ru": {
         "opened": "{name}: списал один, в запасе осталось {stock}.",
         "empty": "{name}: записал, в запасе больше нет.",
+        "coming": " Новый уже едет.",
         "listed": " Новый в списке покупок.",
         "automatic": "{name}: замену я вижу сам по датчику.",
         "ambiguous": "Уточните, что именно: {matches}?",
@@ -72,6 +73,7 @@ _TEXT = {
     "en": {
         "opened": "{name}: one used, {stock} left in stock.",
         "empty": "{name}: noted, no spares left.",
+        "coming": " A new one is on its way.",
         "listed": " A new one is on the shopping list.",
         "automatic": "{name}: the sensor reports replacements by itself.",
         "ambiguous": "Which one: {matches}?",
@@ -94,6 +96,8 @@ async def async_opened(inventory: Inventory, spoken: str, language: str) -> str:
     if status != "opened":
         return text[status].format(name=item.name)
     reply = text["opened" if item.stock.count else "empty"].format(name=item.name, stock=item.stock.count)
+    if item.stock.on_the_way:
+        return reply + text["coming"]
     return reply + (text["listed"] if item.stock.purchase.uid is not None else "")
 
 
