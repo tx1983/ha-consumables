@@ -8,6 +8,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 
 from . import services
+from .ask import Asker
 from .catalog import is_catalog, main_entry
 from .const import DOMAIN
 from .runtime import Inventory
@@ -33,6 +34,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry[Inventory]) 
     entry.runtime_data = inventory
     await hass.config_entries.async_forward_entry_setups(entry, _PLATFORMS)
     inventory.async_start()
+    for unsubscribe in Asker(hass, entry, inventory).async_start():
+        entry.async_on_unload(unsubscribe)
     entry.async_on_unload(entry.add_update_listener(_async_reload))
     return True
 

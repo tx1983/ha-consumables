@@ -7,7 +7,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .catalog import is_catalog, main_inventory
-from .const import ASK, PRODUCT_TYPE, UNSENSED
+from .const import ASK, OPENED_BY_HAND, PRODUCT_TYPE
 from .entity import ConsumableEntity, ProductEntity
 from .products import Product
 from .runtime import Consumable, Inventory
@@ -18,7 +18,7 @@ async def async_setup_entry(
 ) -> None:
     if not is_catalog(entry):
         for item in entry.runtime_data.items.values():
-            if item.mode in UNSENSED:
+            if item.mode in OPENED_BY_HAND:
                 add_entities([OpenedButton(entry.runtime_data, item)], config_subentry_id=item.id)
             if item.mode == ASK:
                 add_entities([LowButton(entry.runtime_data, item)], config_subentry_id=item.id)

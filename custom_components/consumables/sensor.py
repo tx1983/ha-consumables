@@ -6,6 +6,7 @@ from homeassistant.const import ATTR_UNIT_OF_MEASUREMENT, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
+from .const import USES
 from .entity import ConsumableEntity
 from .runtime import Consumable, Inventory
 
@@ -31,7 +32,7 @@ class ResourceSensor(ConsumableEntity, SensorEntity):
 
     @property
     def native_unit_of_measurement(self) -> str | None:
-        if self.item.attribute is not None or self.item.source is None:
+        if self.item.mode == USES or self.item.attribute is not None or self.item.source is None:
             return None
         source = self.hass.states.get(self.item.source)
         return source.attributes.get(ATTR_UNIT_OF_MEASUREMENT) if source else None

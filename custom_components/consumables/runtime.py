@@ -3,7 +3,7 @@
 from asyncio import Lock
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field, replace
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 import logging
 from math import isfinite
 from typing import Any
@@ -17,14 +17,16 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import (
-    ASK, ITEM_TYPE, LEARN_MIN_DAYS, LEARN_UNITS, MANUAL, MAX_STOCK,
-    PURCHASE_LEAD_DAYS, RESET, RISE, UNSENSED,
+    ASK, ITEM_TYPE, LEARN_MIN_DAYS, LEARN_UNITS, LIFETIME, MANUAL, MAX_STOCK,
+    PURCHASE_LEAD_DAYS, RESET, RISE, SAME_USE_SECONDS, SCHEDULE, UNSENSED, USES,
+    WEEK_DONE_HOUR,
 )
 from .catalog import all_products
 from .products import Product
 from .purchase import ListItem, Purchase, Restock, ShoppingList, bind, find_item
 
 _LOGGER = logging.getLogger(__name__)
+_NO_STATE = ("unknown", "unavailable")
 _RESET_WAIT = 15 * 60
 _RESET_EVENT_ORDER_WINDOW = 30
 
@@ -41,6 +43,11 @@ class Stock:
     low: bool = False
     opened_on: str | None = None
     lasted: tuple[int, ...] = ()
+    # The last week written off by the schedule, as its Monday.
+    charged_week: str | None = None
+    # Uses of the unit in place, and the sensor value that gave the last one.
+    uses: int = 0
+    last_use: str | None = None
 
     @classmethod
     def load(cls, stored: Mapping[str, Any]) -> "Stock":
@@ -59,6 +66,18 @@ class Stock:
 def _timestamp(state: State | None) -> float | None:
     parsed = dt_util.parse_datetime(state.state) if state is not None else None
     return parsed.timestamp() if parsed is not None and parsed.tzinfo else None
+
+
+def _monday(day: date) -> date:
+    return day - timedelta(days=day.weekday())
+
+
+def _last_done_week(now: datetime) -> date:
+    """The Monday of the last week whose use is complete."""
+    week = _monday(now.date())
+    if now.weekday() == 6 and now.hour >= WEEK_DONE_HOUR:
+        return week
+    return week - timedelta(days=7)
 
 
 class Consumable:
@@ -84,6 +103,14 @@ class Consumable:
         self.full = subentry.data.get("new_at_least", 0.0)
         self.minimum_gain = subentry.data.get("minimum_gain", 1.0)
         self.lifetime: int | None = subentry.data.get("lifetime_days") or None
+        # Pieces used week by week, repeating from the given week.
+        self.weekly = tuple(
+            int(part) for part in subentry.data.get("weekly_use", "").split(",") if part.strip()
+        ) if self.mode == SCHEDULE else ()
+        start = subentry.data.get("weekly_from")
+        self.weekly_from = _monday(date.fromisoformat(start) if start else date(2026, 1, 5))
+        self.uses_per_unit = int(subentry.data.get("uses_per_unit") or 0) if self.mode == USES else 0
+        self.use_minimum: float | None = subentry.data.get("use_minimum")
         if saved is None:
             self.stock = Stock(subentry.data.get("initial_stock", 0))
         else:
@@ -91,9 +118,38 @@ class Consumable:
             if saved["inputs"] != self.inputs:
                 self.stock = replace(
                     self.stock, last_reset=None, pending_reset=None, before_reset=None, used_rise=None,
+                    charged_week=None, uses=0, last_use=None,
                 )
         self.remaining: float | None = None
         self.recent_rise: float | None = None
+        self.count_uses()
+
+    def count_uses(self) -> None:
+        if self.mode == USES:
+            self.remaining = self.uses_per_unit - self.stock.uses
+
+    def is_use(self, state: State) -> bool:
+        """This sensor value stands for a use that is not counted yet."""
+        last = self.stock.last_use
+        if last is None or state.state == last:
+            return False
+        new_time, last_time = dt_util.parse_datetime(state.state), dt_util.parse_datetime(last)
+        if new_time is not None and last_time is not None:
+            if (new_time - last_time).total_seconds() < SAME_USE_SECONDS:
+                return False
+        if self.attribute is None or self.use_minimum is None:
+            return True
+        value = self.read_resource(state)
+        return value is not None and value >= self.use_minimum
+
+    def scheduled_use(self, after: date, until: date) -> int:
+        """Pieces used in the weeks after one Monday up to and including another."""
+        total = 0
+        week = max(after + timedelta(days=7), self.weekly_from)
+        while week <= until:
+            total += self.weekly[(week - self.weekly_from).days // 7 % len(self.weekly)]
+            week += timedelta(days=7)
+        return total
 
     def uses(self, pieces: int) -> int:
         """Replacements a purchase of this many pieces brings."""
@@ -135,7 +191,7 @@ class Consumable:
             # Nothing measures the unit, so learn from how long the past ones lasted.
             life = round(sum(lasted) / len(lasted))
         return replace(
-            stock, low=False, opened_on=today.isoformat(), lasted=lasted,
+            stock, low=False, uses=0, opened_on=today.isoformat(), lasted=lasted,
             replace_by=(today + timedelta(days=life)).isoformat() if life else None,
         )
 
@@ -149,7 +205,7 @@ class Consumable:
             return True
         if self.mode == ASK:
             return False
-        if self.mode == MANUAL or self.due_soon:
+        if self.mode in (MANUAL, SCHEDULE) or self.due_soon:
             return True
         return (
             self.stock.pending_reset is None
@@ -166,7 +222,7 @@ class Consumable:
         )
 
     def read_resource(self, state: State | None) -> float | None:
-        if state is None or state.state in ("unknown", "unavailable"):
+        if state is None or state.state in _NO_STATE:
             return None
         raw = state.attributes.get(self.attribute) if self.attribute else state.state
         try:
@@ -206,7 +262,12 @@ class Inventory:
                 subentry, saved.get(subentry.subentry_id), products.get(subentry.data.get("product")),
             )
             self.items[item.id] = item
-            if item.source:
+            if item.mode == USES:
+                state = self.hass.states.get(item.source)
+                if item.stock.last_use is None and state is not None and state.state not in _NO_STATE:
+                    # The current value was there before counting began.
+                    item.stock = replace(item.stock, last_use=state.state)
+            elif item.source:
                 item.remaining = item.read_resource(self.hass.states.get(item.source))
             if item.button and item.stock.last_reset is None:
                 item.stock = replace(item.stock, last_reset=_timestamp(self.hass.states.get(item.button)))
@@ -253,6 +314,7 @@ class Inventory:
         if stock != item.stock:
             await self.store.async_save(self._snapshot(item, stock))
             item.stock = stock
+            item.count_uses()
             async_dispatcher_send(self.hass, item.signal)
 
     async def async_set_stock(self, item: Consumable, count: int) -> None:
@@ -338,6 +400,12 @@ class Inventory:
                     return item.name
             return None
 
+    async def async_postpone(self, item: Consumable, days: int) -> None:
+        """Ask again this many days from now."""
+        await self.async_set_replace_by(
+            item, dt_util.now().date() + timedelta(days=days + PURCHASE_LEAD_DAYS)
+        )
+
     async def async_set_replace_by(self, item: Consumable, value: date | None) -> None:
         async with self._lock:
             if not self._stopped:
@@ -352,13 +420,39 @@ class Inventory:
             if self._stopped:
                 return
             for item in self.items.values():
-                if entity == item.source:
+                if entity == item.source and item.mode == USES:
+                    await self._async_use(item, event.data["new_state"])
+                elif entity == item.source:
                     await self._async_resource(item, event)
                 elif entity == item.button:
                     await self._async_reset(item, event.data["new_state"])
                 else:
                     continue
                 await self._async_reconcile(item)
+
+    async def _async_use(self, item: Consumable, state: State | None) -> None:
+        if state is None or state.state in _NO_STATE:
+            return
+        if item.stock.last_use is None:
+            await self._async_commit(item, replace(item.stock, last_use=state.state))
+        elif item.is_use(state):
+            await self._async_commit(
+                item, replace(item.stock, uses=item.stock.uses + 1, last_use=state.state)
+            )
+
+    async def _async_write_off(self, item: Consumable) -> None:
+        """Take what the schedule used, weeks missed while Home Assistant was off included."""
+        stock = item.stock
+        done = _last_done_week(dt_util.now())
+        if stock.charged_week is None:
+            await self._async_commit(item, replace(stock, charged_week=done.isoformat()))
+            return
+        charged = date.fromisoformat(stock.charged_week)
+        if done > charged:
+            used = item.scheduled_use(charged, done)
+            await self._async_commit(
+                item, replace(stock, count=max(0, stock.count - used), charged_week=done.isoformat())
+            )
 
     async def _async_resource(self, item: Consumable, event: Event[EventStateChangedData]) -> None:
         old = item.read_resource(event.data["old_state"])
@@ -434,6 +528,8 @@ class Inventory:
             for item in self.items.values():
                 if new_day and item.replace_by is not None:
                     async_dispatcher_send(self.hass, item.signal)
+                if item.weekly:
+                    await self._async_write_off(item)
                 stock = item.stock
                 if stock.pending_reset is not None:
                     await self._async_recover_reset(item, stock)
@@ -470,6 +566,7 @@ class Inventory:
         if purchase.dismissed and (
             stock.count > item.reorder_at
             or item.remaining is not None and item.remaining >= item.low and not item.due_soon
+            or item.mode == LIFETIME and not item.needs_purchase
         ):
             purchase = replace(purchase, dismissed=False)
             await self._async_commit(item, replace(stock, purchase=purchase))

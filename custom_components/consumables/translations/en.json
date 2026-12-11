@@ -31,6 +31,22 @@
       "already_configured": "The shopping list is already connected. Add a product category instead."
     }
   },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Questions and reminders",
+        "description": "Once a day, asks whether things without a spare or sensor are running out, and reminds about replacements by date.",
+        "data": {
+          "notify": "Send to (empty: nowhere)",
+          "notify_time": "Time",
+          "notify_url": "Open on tap, for example /lovelace/supplies (optional)"
+        }
+      }
+    },
+    "error": {
+      "invalid_notify": "Write an action, such as notify.mobile_app_phone or script.notify."
+    }
+  },
   "config_subentries": {
     "product": {
       "entry_type": "Product",
@@ -99,14 +115,7 @@
             "per_use": "Pieces per replacement",
             "reorder_at": "Buy when spares drop to",
             "initial_stock": "Unopened units at home",
-            "mode": "How to detect a replacement",
-            "source": "Resource sensor",
-            "attribute": "Numeric sensor attribute (optional)",
-            "reset_button": "Device reset button",
-            "depleted_below": "Buy below this resource value",
-            "new_at_least": "New unit reads at least",
-            "minimum_gain": "Minimum increase after replacement",
-            "lifetime_days": "Service life, days (optional)"
+            "mode": "How to detect a replacement"
           },
           "data_description": {
             "per_use": "For example 2 for mop pads replaced as a pair. Stock is counted in replacements.",
@@ -123,26 +132,43 @@
             "pack_size": "Desired pack size for ordering",
             "per_use": "Pieces per replacement",
             "reorder_at": "Buy when spares drop to",
-            "mode": "How to detect a replacement",
-            "source": "Resource sensor",
-            "attribute": "Numeric sensor attribute (optional)",
-            "reset_button": "Device reset button",
-            "depleted_below": "Buy below this resource value",
-            "new_at_least": "New unit reads at least",
-            "minimum_gain": "Minimum increase after replacement",
-            "lifetime_days": "Service life, days (optional)"
+            "mode": "How to detect a replacement"
           },
           "data_description": {
             "per_use": "For example 2 for mop pads replaced as a pair. Stock is counted in replacements.",
             "pack_size": "Only helps a store pick a pack, for example 8 rolls. Stock grows by what the store reports it ordered, or by one replacement if it reports nothing.",
             "reorder_at": "0 means buy only when no spare is left. For example 6 capsules: the order goes out while a few washes are still left."
           }
+        },
+        "details": {
+          "title": "{name}: replacement settings",
+          "data": {
+            "weekly_use": "Pieces per week",
+            "weekly_from": "Week the count starts from (optional)",
+            "use_minimum": "Count a use when the attribute is at least (optional)",
+            "uses_per_unit": "Uses one unit lasts",
+            "source": "Sensor",
+            "attribute": "Numeric sensor attribute (optional)",
+            "reset_button": "Device reset button",
+            "depleted_below": "Buy below this resource value",
+            "new_at_least": "New unit reads at least",
+            "minimum_gain": "Minimum increase after replacement",
+            "lifetime_days": "Service life, days"
+          },
+          "data_description": {
+            "weekly_use": "One number, or several that take turns week by week: “1, 2” is one piece this week and two the next. Written off on Sundays at 21:00.",
+            "weekly_from": "Any day of the week that the first number is for. Empty means this week.",
+            "source": "To count uses, pick a sensor that gets a new value after each use, such as the last session of a toothbrush. Otherwise a sensor of the remaining resource.",
+            "use_minimum": "For example 30 for the attribute duration_seconds: sessions shorter than 30 seconds do not count.",
+            "lifetime_days": "Counted from the replacement. The Replace by date can be corrected afterwards."
+          }
         }
       },
       "error": {
         "required": "Fill in this field.",
         "duplicate_label": "Another consumable already uses this shopping list item.",
-        "invalid_resource": "Enter a positive purchase threshold below the new unit reading, and a positive minimum increase."
+        "invalid_resource": "Enter a positive purchase threshold below the new unit reading, and a positive minimum increase.",
+        "invalid_weekly_use": "Write whole numbers separated by commas, not all zero."
       },
       "abort": {
         "reconfigure_successful": "Settings updated."
@@ -154,6 +180,9 @@
       "options": {
         "manual": "Manual confirmation",
         "ask": "I report it or get asked: no spare, no sensor",
+        "lifetime": "By date: replaced after its service life",
+        "schedule": "By week: a set number goes every week",
+        "uses": "By uses: counted by a sensor",
         "reset": "Reset and resource recovery",
         "rise": "Increase in remaining resource"
       }

@@ -1,6 +1,5 @@
 """Actions for reporting by name, such as from a voice assistant or notification."""
 
-from datetime import timedelta
 from typing import Any
 
 import voluptuous as vol
@@ -8,9 +7,8 @@ import voluptuous as vol
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
-from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, MAX_STOCK, PURCHASE_LEAD_DAYS
+from .const import DOMAIN, MAX_STOCK, POSTPONE_DAYS
 from .names import find_names
 from .catalog import main_inventory
 from .products import match_product
@@ -48,9 +46,7 @@ def async_register(hass: HomeAssistant) -> None:
         inventory, items = find(call)
         if len(items) != 1:
             return unclear(call, items)
-        # The question returns this many days from now, ahead of the new date.
-        days = call.data["days"] + PURCHASE_LEAD_DAYS
-        await inventory.async_set_replace_by(items[0], dt_util.now().date() + timedelta(days=days))
+        await inventory.async_postpone(items[0], call.data["days"])
         return {"status": "postponed", "name": items[0].name, "days": call.data["days"]}
 
     async def match_products(call: ServiceCall) -> dict[str, Any]:
@@ -102,6 +98,6 @@ def async_register(hass: HomeAssistant) -> None:
     )
     hass.services.async_register(
         DOMAIN, "postpone", postpone,
-        vol.Schema(name | {vol.Optional("days", default=14): vol.All(vol.Coerce(int), vol.Range(min=1, max=365))}),
+        vol.Schema(name | {vol.Optional("days", default=POSTPONE_DAYS): vol.All(vol.Coerce(int), vol.Range(min=1, max=365))}),
         supports_response=SupportsResponse.OPTIONAL,
     )

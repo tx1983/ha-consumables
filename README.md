@@ -45,6 +45,9 @@ These steps apply once the integration is published on GitHub with the metadata 
 | --- | --- | --- |
 | Manual confirmation | You open a bottle or fit a replacement without a reliable sensor signal. | Press **Opened a new unit** each time you take one from stock. A purchase is requested at zero stock. |
 | I report it or get asked | You keep no spare and there is no sensor, such as a large bottle of shampoo. | Press **Running low**, or say so by voice. Nothing is bought at zero stock by itself. Enter a service life to be asked in time. |
+| By date | Replaced after a fixed time, such as a water filter. | Enter the service life. The purchase is requested 7 days before **Replace by**, without a question. Press **Opened a new unit** after replacing it. |
+| By week | The use is known in advance, such as washing capsules. | Enter pieces per week: `1`, or `1, 2` for one and two in turn. Written off on Sundays at 21:00; missed weeks are caught up. |
+| By uses | Uses matter, not days, such as 90 brushings. | Pick a sensor that gets a new value after each use, how many uses one unit lasts and when to buy. Press **Opened a new unit** after replacing it. |
 | Reset and resource recovery | You press a button to reset a device's resource reading after fitting a new part. | Select the sensor and reset button. Set the purchase threshold, the minimum reading for a new part, and the minimum increase that confirms a replacement. |
 | Increase in remaining resource | The device increases the sensor reading when you fit a new part. | Select the sensor and set the same three thresholds. |
 
@@ -56,7 +59,7 @@ To order an exact item in a store, pick a **Product** for the consumable: store 
 
 **Desired pack size for ordering** only tells a store integration which pack to order, for example 8 rolls; it is not added to stock. **Pieces per replacement** is how many pieces one replacement uses, usually 1. **Buy when spares drop to** orders early, for example at 6 left from a pack of 60 capsules; 0 waits for the last spare. **Unopened stock** counts replacements: a purchase adds its pieces divided by pieces per replacement, rounded down.
 
-In the **I report it or get asked** mode, **Runs out soon** turns on 7 days before **Replace by**. A notification can then ask whether the unit is really running low; the purchase is added only after you confirm. Press **Opened a new unit** when you start the next one. From then on, the service life is the average of the last three units.
+In the **I report it or get asked** mode, **Runs out soon** turns on 7 days before **Replace by**. If you pick a phone under **Configure**, a notification then asks whether the unit is really running low; the purchase is added only after you confirm. The same setting sends reminders for the **By date** mode. Press **Opened a new unit** when you start the next one. From then on, the service life is the average of the last three units.
 
 ## Products
 
