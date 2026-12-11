@@ -13,7 +13,7 @@ from .const import (
     CONF_NOTIFY, CONF_NOTIFY_TIME, CONF_NOTIFY_URL, DEFAULT_NOTIFY_TIME, LIFETIME,
     POSTPONE_DAYS, PURCHASE_LEAD_DAYS,
 )
-from .recipients import phones
+from .recipients import as_list, targets
 from .runtime import Consumable, Inventory
 
 _LOGGER = logging.getLogger(__name__)
@@ -59,13 +59,13 @@ class Asker:
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry, inventory: Inventory) -> None:
         self.hass = hass
         self.inventory = inventory
-        self.target: str = entry.options.get(CONF_NOTIFY, "")
+        self.default = as_list(entry.options.get(CONF_NOTIFY))
         self.time: str = entry.options.get(CONF_NOTIFY_TIME, DEFAULT_NOTIFY_TIME)
         self.url: str = entry.options.get(CONF_NOTIFY_URL, "")
         self.text = _TEXT["ru" if hass.config.language == "ru" else "en"]
 
     def async_start(self) -> list[CALLBACK_TYPE]:
-        if not self.target and not any(item.people for item in self.inventory.items.values()):
+        if not self.default and not any(item.people for item in self.inventory.items.values()):
             return []
         at = time.fromisoformat(self.time)
         return [
@@ -114,11 +114,16 @@ class Asker:
         await self._async_notify(item, {"title": title, "message": message, "data": data})
 
     def _targets(self, item: Consumable) -> list[str]:
-        """The people and labels chosen for this consumable, or else everybody."""
-        targets = phones(self.hass, item.people)
-        if item.people and not targets:
-            _LOGGER.warning("No phone found for %s, notifying everybody about %s", item.people, item.name)
-        return targets or ([self.target] if self.target else [])
+        """The people and labels chosen for this consumable, or else the default recipients."""
+        found = targets(self.hass, item.people)
+        if found:
+            return found
+        if item.people:
+            _LOGGER.warning("No phone found for %s, notifying the default recipients about %s", item.people, item.name)
+        found = targets(self.hass, self.default)
+        if self.default and not found:
+            _LOGGER.warning("No phone found for the default recipients: %s", self.default)
+        return found
 
     async def _async_notify(self, item: Consumable, payload: dict[str, Any]) -> None:
         for target in self._targets(item):

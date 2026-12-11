@@ -59,7 +59,7 @@ To order an exact item in a store, pick a **Product** for the consumable: store 
 
 **Desired pack size for ordering** only tells a store integration which pack to order, for example 8 rolls; it is not added to stock. **Pieces per replacement** is how many pieces one replacement uses, usually 1. **Buy when spares drop to** orders early, for example at 6 left from a pack of 60 capsules; 0 waits for the last spare. **Unopened stock** counts replacements: a purchase adds its pieces divided by pieces per replacement, rounded down.
 
-In the **I report it or get asked** mode, **Runs out soon** turns on 7 days before **Replace by**. If you pick a phone under **Configure**, a notification then asks whether the unit is really running low; the purchase is added only after you confirm. The same setting sends reminders for the **By date** mode. Press **Opened a new unit** when you start the next one. From then on, the service life is the average of the last three units.
+In the **I report it or get asked** mode, **Runs out soon** turns on 7 days before **Replace by**. If you pick people, labels or phones under **Configure**, a notification then asks whether the unit is really running low; the purchase is added only after you confirm. The same setting sends reminders for the **By date** mode. Press **Opened a new unit** when you start the next one. From then on, the service life is the average of the last three units.
 
 ## Products
 

@@ -28,7 +28,7 @@ from .const import (
     DEFAULT_NOTIFY_TIME, DOMAIN, ITEM_TYPE, KIND_CATALOG, LIFETIME, MANUAL, MAX_LIFETIME_DAYS,
     MAX_STOCK, OZON, PRODUCT_TYPE, RESET, RISE, SCHEDULE, STORE_CODES, UNSENSED, USES,
 )
-from .recipients import choices
+from .recipients import as_list, choices, is_people
 from .products import normalize, split_aliases
 
 
@@ -198,18 +198,26 @@ class NotifyOptionsFlow(OptionsFlow):
         errors = {}
         if user_input is not None:
             data = _stripped(user_input)
-            target = data.get(CONF_NOTIFY, "")
-            if target and not re.fullmatch(r"[a-z0-9_]+\.[a-z0-9_]+", target):
+            if any(
+                not is_people(key) and not re.fullmatch(r"[a-z0-9_]+\.[a-z0-9_]+", key)
+                for key in as_list(data.get(CONF_NOTIFY))
+            ):
                 errors[CONF_NOTIFY] = "invalid_notify"
             if not errors:
                 return self.async_create_entry(data=data)
         services = self.hass.services.async_services()
         targets = [f"notify.{name}" for name in services.get("notify", {}) if name.startswith("mobile_app_")]
         targets += [f"script.{name}" for name in services.get("script", {}) if "notify" in name]
+        suggested = dict(user_input or self.config_entry.options)
+        chosen = suggested[CONF_NOTIFY] = as_list(suggested.get(CONF_NOTIFY))
+        # People and labels first, then phones and scripts as they are.
+        options = choices(self.hass, [key for key in chosen if is_people(key)])
+        options |= {target: target for target in sorted(targets)}
         schema = vol.Schema({
             vol.Optional(CONF_NOTIFY): selector.SelectSelector(
                 selector.SelectSelectorConfig(
-                    options=sorted(targets), custom_value=True, mode=selector.SelectSelectorMode.DROPDOWN,
+                    options=[selector.SelectOptionDict(value=key, label=label) for key, label in options.items()],
+                    multiple=True, custom_value=True, mode=selector.SelectSelectorMode.DROPDOWN,
                 )
             ),
             vol.Required(CONF_NOTIFY_TIME, default=DEFAULT_NOTIFY_TIME): selector.TimeSelector(),
@@ -217,7 +225,7 @@ class NotifyOptionsFlow(OptionsFlow):
         })
         return self.async_show_form(
             step_id="init",
-            data_schema=self.add_suggested_values_to_schema(schema, user_input or self.config_entry.options),
+            data_schema=self.add_suggested_values_to_schema(schema, suggested),
             errors=errors,
         )
 

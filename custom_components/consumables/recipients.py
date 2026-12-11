@@ -7,6 +7,16 @@ from homeassistant.util import slugify
 _LABEL = "label:"
 
 
+def is_people(key: str) -> bool:
+    """A person or a label, unlike a notify action or a script."""
+    return key.startswith((_LABEL, "person."))
+
+
+def as_list(chosen: "str | list[str] | None") -> list[str]:
+    """Options saved by older versions hold a single action."""
+    return [chosen] if isinstance(chosen, str) and chosen else list(chosen or [])
+
+
 def _labelled_people(hass: HomeAssistant, label_id: str) -> list[str]:
     rows = er.async_entries_for_label(er.async_get(hass), label_id)
     return [row.entity_id for row in rows if row.domain == "person"]
@@ -29,6 +39,8 @@ def people(hass: HomeAssistant, chosen: list[str]) -> list[str]:
     """The people behind the choice; labels are read when the reminder is sent."""
     found: dict[str, None] = {}
     for key in chosen:
+        if not is_people(key):
+            continue
         if key.startswith(_LABEL):
             found |= dict.fromkeys(_labelled_people(hass, key.removeprefix(_LABEL)))
         else:
@@ -53,3 +65,8 @@ def phones(hass: HomeAssistant, chosen: list[str]) -> list[str]:
             if "watch" not in service and hass.services.has_service("notify", service):
                 found[f"notify.{service}"] = None
     return list(found)
+
+
+def targets(hass: HomeAssistant, chosen: list[str]) -> list[str]:
+    """Everything to notify: the phones of the people, and the actions picked as they are."""
+    return list(dict.fromkeys([*phones(hass, chosen), *(key for key in chosen if not is_people(key))]))

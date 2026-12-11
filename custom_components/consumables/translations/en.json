@@ -37,9 +37,12 @@
         "title": "Questions and reminders",
         "description": "Once a day, asks whether things without a spare or sensor are running out, and reminds about replacements.",
         "data": {
-          "notify": "Send to (empty: nowhere)",
+          "notify": "Send by default to: people, labels, phones, scripts (empty: nobody)",
           "notify_time": "Time",
           "notify_url": "Open on tap, for example /lovelace/supplies (optional)"
+        },
+        "data_description": {
+          "notify": "If a consumable has its own Who to remind, only they are notified."
         }
       }
     },
