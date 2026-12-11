@@ -7,14 +7,13 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_time_change
-from homeassistant.util import slugify
 
 from .const import (
     CONF_NOTIFY, CONF_NOTIFY_TIME, CONF_NOTIFY_URL, DEFAULT_NOTIFY_TIME, LIFETIME,
     POSTPONE_DAYS, PURCHASE_LEAD_DAYS,
 )
+from .recipients import phones
 from .runtime import Consumable, Inventory
 
 _LOGGER = logging.getLogger(__name__)
@@ -48,25 +47,6 @@ _TEXT = {
         "today": "После замены нажмите «Открыл новый».",
     },
 }
-
-
-def phones(hass: HomeAssistant, people: list[str]) -> list[str]:
-    """Notify actions of these people's phones; watches only repeat what the phone shows."""
-    registry = er.async_get(hass)
-    found: dict[str, None] = {}
-    for person in people:
-        state = hass.states.get(person)
-        if state is None:
-            continue
-        for tracker in state.attributes.get("device_trackers", []):
-            row = registry.async_get(tracker)
-            entry = row and row.config_entry_id and hass.config_entries.async_get_entry(row.config_entry_id)
-            if not entry or entry.domain != "mobile_app":
-                continue
-            service = f"mobile_app_{slugify(entry.data.get('device_name', ''))}"
-            if "watch" not in service and hass.services.has_service("notify", service):
-                found[f"notify.{service}"] = None
-    return list(found)
 
 
 class Asker:
@@ -123,7 +103,7 @@ class Asker:
         await self._async_notify(item, {"title": title, "message": message, "data": data})
 
     def _targets(self, item: Consumable) -> list[str]:
-        """The people chosen for this consumable, or else everybody."""
+        """The people and labels chosen for this consumable, or else everybody."""
         targets = phones(self.hass, item.people)
         if item.people and not targets:
             _LOGGER.warning("No phone found for %s, notifying everybody about %s", item.people, item.name)

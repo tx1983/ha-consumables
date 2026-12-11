@@ -28,6 +28,7 @@ from .const import (
     DEFAULT_NOTIFY_TIME, DOMAIN, ITEM_TYPE, KIND_CATALOG, LIFETIME, MANUAL, MAX_LIFETIME_DAYS,
     MAX_STOCK, OZON, PRODUCT_TYPE, RESET, RISE, SCHEDULE, STORE_CODES, UNSENSED, USES,
 )
+from .recipients import choices
 from .products import normalize, split_aliases
 
 
@@ -98,7 +99,7 @@ def _schema(new: bool, products: dict[str, str]) -> vol.Schema:
     return vol.Schema(fields)
 
 
-def _details_schema(mode: str) -> vol.Schema:
+def _details_schema(mode: str, recipients: dict[str, str]) -> vol.Schema:
     """Only the fields that the chosen mode needs."""
     fields = {}
     if mode == SCHEDULE:
@@ -124,8 +125,13 @@ def _details_schema(mode: str) -> vol.Schema:
         fields[lifetime("lifetime_days")] = vol.All(vol.Coerce(int), vol.Range(min=1, max=MAX_LIFETIME_DAYS))
     if mode in (ASK, LIFETIME):
         # Only these modes send questions and reminders.
-        fields[vol.Optional("people")] = selector.EntitySelector(
-            selector.EntitySelectorConfig(domain="person", multiple=True)
+        fields[vol.Optional("people")] = selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=[
+                    selector.SelectOptionDict(value=key, label=name) for key, name in recipients.items()
+                ],
+                multiple=True, mode=selector.SelectSelectorMode.DROPDOWN,
+            )
         )
     return vol.Schema(fields)
 
@@ -289,7 +295,10 @@ class ConsumableFlow(ConfigSubentryFlow):
         return self.async_show_form(
             step_id="details",
             data_schema=self.add_suggested_values_to_schema(
-                _details_schema(self._basics["mode"]), suggested
+                _details_schema(
+                    self._basics["mode"], choices(self.hass, suggested.get("people") or [])
+                ),
+                suggested,
             ),
             errors=errors,
             description_placeholders={"name": self._basics["name"]},
