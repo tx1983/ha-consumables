@@ -283,6 +283,16 @@
           "description": "Units in the ordered pack."
         }
       }
+    },
+    "report_opened": {
+      "name": "Opened a new unit",
+      "description": "Takes one unit out of stock, like the Opened a new unit button. Suits voice commands.",
+      "fields": {
+        "name": {
+          "name": "Name",
+          "description": "The consumable. A part of its name is enough."
+        }
+      }
     }
   }
 }

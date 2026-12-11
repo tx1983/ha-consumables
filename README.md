@@ -76,6 +76,7 @@ An item that only mentions a product, such as "coffee filters" for "coffee", is 
 | Action | Description |
 | --- | --- |
 | `consumables.report_low` | Add the consumable with this `name` to the shopping list unless there is a spare. Returns `status`: `added`, `already_listed`, `in_stock`, `ambiguous` or `not_found`. |
+| `consumables.report_opened` | Take one unit of the consumable with this `name` out of stock, like **Opened a new unit**. `status` is `opened`, `automatic` (a sensor counts it), `ambiguous` or `not_found`. |
 | `consumables.match_products` | For store integrations: the stores and product codes for the given shopping list `items`. |
 | `consumables.postpone` | Ask about the consumable with this `name` again in `days` days (14 by default). |
 | `consumables.set_purchase_units` | For store integrations: how many pieces the purchase for the shopping list item with this `uid` really brings (`units`). |
@@ -93,6 +94,8 @@ actions:
     response_variable: result
   - set_conversation_response: "{{ result.name }}: {{ result.status }}"
 ```
+
+Assist also understands "I opened a new shampoo" without any automation.
 
 ## Entities
 

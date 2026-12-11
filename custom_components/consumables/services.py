@@ -15,18 +15,23 @@ from .products import match_product
 from .runtime import Consumable, Inventory
 
 
+def find_items(inventory: Inventory, spoken: str) -> list[Consumable]:
+    """The consumables a person may mean: one when it is clear."""
+    wanted = spoken.strip()
+    if wanted in inventory.items:
+        return [inventory.items[wanted]]
+    names = [
+        (item.id, name) for item in inventory.items.values() for name in (item.name, item.label)
+    ]
+    return [inventory.items[key] for key in find_names(wanted, names)]
+
+
 def async_register(hass: HomeAssistant) -> None:
     def find(call: ServiceCall) -> tuple[Inventory, list[Consumable]]:
         inventory: Inventory | None = main_inventory(hass)
         if inventory is None:
             raise ServiceValidationError("Consumables is not loaded")
-        wanted = call.data["name"].strip()
-        if wanted in inventory.items:
-            return inventory, [inventory.items[wanted]]
-        names = [
-            (item.id, name) for item in inventory.items.values() for name in (item.name, item.label)
-        ]
-        return inventory, [inventory.items[key] for key in find_names(wanted, names)]
+        return inventory, find_items(inventory, call.data["name"])
 
     def unclear(call: ServiceCall, items: list[Consumable]) -> dict[str, Any]:
         return {
@@ -40,6 +45,13 @@ def async_register(hass: HomeAssistant) -> None:
         if len(items) != 1:
             return unclear(call, items)
         status = await inventory.async_report_low(items[0])
+        return {"status": status, "name": items[0].name, "stock": items[0].stock.count}
+
+    async def report_opened(call: ServiceCall) -> dict[str, Any]:
+        inventory, items = find(call)
+        if len(items) != 1:
+            return unclear(call, items)
+        status = await inventory.async_report_opened(items[0])
         return {"status": status, "name": items[0].name, "stock": items[0].stock.count}
 
     async def postpone(call: ServiceCall) -> dict[str, Any]:
@@ -95,6 +107,9 @@ def async_register(hass: HomeAssistant) -> None:
     )
     hass.services.async_register(
         DOMAIN, "report_low", report_low, vol.Schema(name), supports_response=SupportsResponse.OPTIONAL,
+    )
+    hass.services.async_register(
+        DOMAIN, "report_opened", report_opened, vol.Schema(name), supports_response=SupportsResponse.OPTIONAL,
     )
     hass.services.async_register(
         DOMAIN, "postpone", postpone,

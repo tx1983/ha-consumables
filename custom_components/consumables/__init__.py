@@ -12,6 +12,7 @@ from .ask import Asker
 from .catalog import is_catalog, main_entry
 from .const import DOMAIN
 from .runtime import Inventory
+from .voice import async_listen
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 _PLATFORMS = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.DATE, Platform.NUMBER, Platform.SENSOR]
@@ -36,6 +37,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry[Inventory]) 
     inventory.async_start()
     for unsubscribe in Asker(hass, entry, inventory).async_start():
         entry.async_on_unload(unsubscribe)
+    entry.async_on_unload(async_listen(hass, inventory))
     entry.async_on_unload(entry.add_update_listener(_async_reload))
     return True
 

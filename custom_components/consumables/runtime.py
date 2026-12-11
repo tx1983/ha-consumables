@@ -18,7 +18,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     ASK, ITEM_TYPE, LEARN_MIN_DAYS, LEARN_UNITS, LIFETIME, MANUAL, MAX_STOCK,
-    PURCHASE_LEAD_DAYS, RESET, RISE, SAME_USE_SECONDS, SCHEDULE, UNSENSED, USES,
+    PURCHASE_LEAD_DAYS, RESET, RISE, SAME_USE_SECONDS, SCHEDULE, OPENED_BY_HAND, UNSENSED, USES,
     WEEK_DONE_HOUR,
 )
 from .catalog import all_products
@@ -348,6 +348,15 @@ class Inventory:
                 item, replace(stock, count=count, purchase=purchase, low=stock.low and count == 0)
             )
             await self._async_reconcile(item)
+
+    async def async_report_opened(self, item: Consumable) -> str:
+        """Someone says they opened a new unit; a sensor reports its own replacements."""
+        if item.mode not in OPENED_BY_HAND:
+            return "automatic"
+        if self._stopped:
+            return "unavailable"
+        await self.async_replace_manually(item)
+        return "opened"
 
     async def async_replace_manually(self, item: Consumable) -> None:
         async with self._lock:

@@ -5,6 +5,13 @@ report_low:
       example: Шампунь
       selector:
         text:
+report_opened:
+  fields:
+    name:
+      required: true
+      example: Шампунь
+      selector:
+        text:
 postpone:
   fields:
     name:
