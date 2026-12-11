@@ -207,10 +207,9 @@ class NotifyOptionsFlow(OptionsFlow):
                 return self.async_create_entry(data=data)
         services = self.hass.services.async_services()
         targets = [f"notify.{name}" for name in services.get("notify", {}) if name.startswith("mobile_app_")]
-        targets += [f"script.{name}" for name in services.get("script", {}) if "notify" in name]
         suggested = dict(user_input or self.config_entry.options)
         chosen = suggested[CONF_NOTIFY] = as_list(suggested.get(CONF_NOTIFY))
-        # People and labels first, then phones and scripts as they are.
+        # People and labels first, then phones; a script can be typed in.
         options = choices(self.hass, [key for key in chosen if is_people(key)])
         options |= {target: target for target in sorted(targets)}
         schema = vol.Schema({
