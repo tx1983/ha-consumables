@@ -53,6 +53,9 @@ class Stock:
     # Orders on their way, oldest first, and the ones that are over.
     transit: dict[str, Transit] = field(default_factory=dict)
     handled: tuple[str, ...] = ()
+    # Pieces a store put in the cart for shopping list items that are not this
+    # consumable's own purchase (added with the product's button), by list item.
+    units: dict[str, int] = field(default_factory=dict)
 
     @property
     def on_the_way(self) -> int:
@@ -89,6 +92,7 @@ class Stock:
             "purchase": Purchase(**purchase), "lasted": tuple(stored.get("lasted", ())),
             "transit": {key: Transit(**order) for key, order in stored.get("transit", {}).items()},
             "handled": tuple(stored.get("handled", ())),
+            "units": dict(stored.get("units", {})),
         }))
 
 
@@ -465,7 +469,15 @@ class Inventory:
                             stock, count=count, purchase=replace(purchase, restocks=restocks),
                         ))
                     return item.name
-            return None
+            # A list item of its own, put there with the product's button.
+            row = (await self.shopping.async_items()).get(uid)
+            item = self._labelled(row.title) if row is not None else None
+            if item is None:
+                return None
+            kept = {key: value for key, value in item.stock.units.items() if key != uid}
+            kept = dict(list(kept.items())[-(KEEP_ORDERS - 1):]) | {uid: units}
+            await self._async_commit(item, replace(item.stock, units=kept))
+            return item.name
 
     @staticmethod
     def _take_transit(stock: Stock, quantity: int, *, newest: bool = False) -> Stock:
@@ -564,7 +576,14 @@ class Inventory:
                 status == RECEIVED or item.stock.purchase.uid is None and not item.needs_purchase
             ):
                 return "ignored", item.name
-            await self._async_order(item, key, store_status=store_status, ready=ready)
+            quantity = None
+            if listed is None and uid is not None:
+                # The store said how many pieces it put in the cart; else one pack.
+                quantity = item.uses(item.stock.units.get(uid) or item.pack)
+            await self._async_order(item, key, quantity, store_status=store_status, ready=ready)
+            if uid in item.stock.units:
+                units = {other: n for other, n in item.stock.units.items() if other != uid}
+                await self._async_commit(item, replace(item.stock, units=units))
             if status == RECEIVED and key in item.stock.transit:
                 await self._async_receive(item, key)
             elif ready and key in item.stock.transit:
@@ -580,6 +599,9 @@ class Inventory:
             if item.product is not None and store is not None and code is not None:
                 if code in [part.strip() for part in item.product.codes.get(store, "").split(",")]:
                     return item
+        return self._labelled(title)
+
+    def _labelled(self, title: str | None) -> Consumable | None:
         if title is None:
             return None
         wanted = title.strip().casefold()
