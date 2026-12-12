@@ -24,7 +24,7 @@ from homeassistant.util import dt as dt_util
 from .catalog import is_catalog, main_entry, product_subentries
 
 from .const import (
-    ASK, CONF_CATEGORY, CONF_KIND, CONF_NOTIFY, CONF_NOTIFY_TIME, CONF_NOTIFY_URL,
+    ASK, CONF_CATEGORY, CONF_KIND, CONF_NOTIFY, CONF_NOTIFY_PICKUP, CONF_NOTIFY_TIME, CONF_NOTIFY_URL,
     DEFAULT_NOTIFY_TIME, DOMAIN, ITEM_TYPE, KIND_CATALOG, LIFETIME, MANUAL, MAX_LIFETIME_DAYS,
     MAX_STOCK, OZON, PRODUCT_TYPE, RESET, RISE, SCHEDULE, STORE_CODES, UNSENSED, USES,
 )
@@ -221,6 +221,7 @@ class NotifyOptionsFlow(OptionsFlow):
             ),
             vol.Required(CONF_NOTIFY_TIME, default=DEFAULT_NOTIFY_TIME): selector.TimeSelector(),
             vol.Optional(CONF_NOTIFY_URL): str,
+            vol.Optional(CONF_NOTIFY_PICKUP, default=False): selector.BooleanSelector(),
         })
         return self.async_show_form(
             step_id="init",

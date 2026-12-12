@@ -109,6 +109,8 @@ def async_register(hass: HomeAssistant) -> None:
             vol.Optional("title"): cv.string,
             vol.Optional("store"): cv.string,
             vol.Optional("code"): cv.string,
+            vol.Optional("store_status"): cv.string,
+            vol.Optional("ready", default=False): cv.boolean,
         }),
         supports_response=SupportsResponse.OPTIONAL,
     )

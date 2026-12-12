@@ -10,7 +10,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.event import async_track_time_change
 
 from .const import (
-    CONF_NOTIFY, CONF_NOTIFY_TIME, CONF_NOTIFY_URL, DEFAULT_NOTIFY_TIME, LIFETIME,
+    CONF_NOTIFY, CONF_NOTIFY_PICKUP, CONF_NOTIFY_TIME, CONF_NOTIFY_URL, DEFAULT_NOTIFY_TIME, LIFETIME,
     POSTPONE_DAYS, PURCHASE_LEAD_DAYS,
 )
 from .recipients import as_list, targets
@@ -30,6 +30,8 @@ _TEXT = {
         "due_title": "🔧 {name}: replace by {date}",
         "due_spare": "There is a spare at home.",
         "due_coming": "A new one is on its way.",
+        "ready_title": "📦 {name}: ready for pickup",
+        "ready": "The order may be picked up.",
         "due_listed": "A new one is on the shopping list.",
         "due_none": "There is no spare.",
         "worn_title": "🔧 {name}: time to replace",
@@ -45,6 +47,8 @@ _TEXT = {
         "due_title": "🔧 {name}: заменить до {date}",
         "due_spare": "Запасной дома есть.",
         "due_coming": "Новый уже едет.",
+        "ready_title": "📦 {name}: можно забирать",
+        "ready": "Заказ можно забирать.",
         "due_listed": "Новый уже в списке покупок.",
         "due_none": "Запасного нет.",
         "worn_title": "🔧 {name}: пора заменить",
@@ -64,13 +68,23 @@ class Asker:
         self.default = as_list(entry.options.get(CONF_NOTIFY))
         self.time: str = entry.options.get(CONF_NOTIFY_TIME, DEFAULT_NOTIFY_TIME)
         self.url: str = entry.options.get(CONF_NOTIFY_URL, "")
+        self.pickup = bool(entry.options.get(CONF_NOTIFY_PICKUP))
         self.text = _TEXT["ru" if hass.config.language == "ru" else "en"]
 
     def async_start(self) -> list[CALLBACK_TYPE]:
+        listeners: list[CALLBACK_TYPE] = []
+        if self.pickup:
+            self.inventory.on_ready = self._async_ready
+
+            def _stop() -> None:
+                self.inventory.on_ready = None
+
+            listeners.append(_stop)
         if not self.default and not any(item.people for item in self.inventory.items.values()):
-            return []
+            return listeners
         at = time.fromisoformat(self.time)
         return [
+            *listeners,
             async_track_time_change(
                 self.hass, self._async_daily, hour=at.hour, minute=at.minute, second=at.second,
             ),
@@ -96,6 +110,16 @@ class Asker:
                 await self._async_send(
                     item, self.text["worn_title"].format(name=item.name), f"{left} {self._spare(item)}",
                 )
+
+    async def _async_ready(self, item: Consumable, status: str | None) -> None:
+        data: dict[str, Any] = {"tag": f"{self._tag(item)}_pickup"}
+        if self.url:
+            data |= {"clickAction": self.url, "url": self.url}
+        await self._async_notify(item, {
+            "title": self.text["ready_title"].format(name=item.name),
+            "message": f"{status}." if status else self.text["ready"],
+            "data": data,
+        })
 
     def _spare(self, item: Consumable) -> str:
         if item.stock.count:

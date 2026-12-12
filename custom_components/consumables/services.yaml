@@ -70,3 +70,9 @@ report_order:
     code:
       selector:
         text:
+    store_status:
+      selector:
+        text:
+    ready:
+      selector:
+        boolean:

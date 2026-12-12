@@ -56,6 +56,11 @@ class TransitNumber(CountNumber):
     def native_value(self) -> int:
         return self.item.stock.on_the_way
 
+    @property
+    def extra_state_attributes(self) -> dict[str, object]:
+        """What the store says, for a dashboard: "Ready for pickup" and the like."""
+        return {"status": self.item.stock.store_status, "ready": self.item.stock.ready}
+
     async def async_set_native_value(self, value: float) -> None:
         if not 0 <= value <= MAX_STOCK or value % 1:
             raise HomeAssistantError("It must be a whole, non-negative number")

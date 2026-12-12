@@ -46,5 +46,7 @@ LEARN_MIN_DAYS = 3
 CONF_NOTIFY = "notify"
 CONF_NOTIFY_TIME = "notify_time"
 CONF_NOTIFY_URL = "notify_url"
+# Tell when an order may be picked up; off unless chosen.
+CONF_NOTIFY_PICKUP = "notify_pickup"
 DEFAULT_NOTIFY_TIME = "20:00:00"
 POSTPONE_DAYS = 14

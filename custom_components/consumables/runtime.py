@@ -56,6 +56,17 @@ class Stock:
     def on_the_way(self) -> int:
         return sum(order.quantity for order in self.transit.values())
 
+    @property
+    def store_status(self) -> str | None:
+        """What the store says about the order that is furthest along."""
+        orders = [order for order in self.transit.values() if order.status]
+        ready = [order for order in orders if order.ready]
+        return (ready or orders)[-1].status if orders else None
+
+    @property
+    def ready(self) -> bool:
+        return any(order.ready for order in self.transit.values())
+
     def without_transit(self, key: str) -> "Stock":
         """The order is over, whatever came of it."""
         return replace(
@@ -273,6 +284,8 @@ class Inventory:
         self.shopping = ShoppingList(hass, entry.data["shopping_list"])
         self.store: Store[dict[str, Any]] = Store(hass, 1, f"consumables.{entry.entry_id}", atomic_writes=True)
         self.items: dict[str, Consumable] = {}
+        # Called when an order may be picked up, if someone wants to know.
+        self.on_ready: Any = None
         self._lock = Lock()
         self._unsub = []
         self._stopped = False
@@ -494,14 +507,26 @@ class Inventory:
     async def async_report_order(
         self, key: str, status: str, *, uid: str | None = None, title: str | None = None,
         store: str | None = None, code: str | None = None,
+        store_status: str | None = None, ready: bool = False,
     ) -> tuple[str, str | None]:
         """A store says what became of an order; saying it again changes nothing."""
         async with self._lock:
             if self._stopped:
                 return "unavailable", None
             for item in self.items.values():
-                if key in item.stock.handled or key in item.stock.transit and status == ORDERED:
+                if key in item.stock.handled:
                     return "unchanged", item.name
+                if key in item.stock.transit and status == ORDERED:
+                    order = item.stock.transit[key]
+                    changed = replace(order, status=store_status or order.status, ready=ready)
+                    if changed == order:
+                        return "unchanged", item.name
+                    await self._async_commit(
+                        item, replace(item.stock, transit=item.stock.transit | {key: changed}),
+                    )
+                    if ready and not order.ready:
+                        self._tell_ready(item, changed)
+                    return "updated", item.name
                 if key in item.stock.transit:
                     if status == RECEIVED:
                         await self._async_receive(item, key)
@@ -526,10 +551,16 @@ class Inventory:
                 status == RECEIVED or item.stock.purchase.uid is None and not item.needs_purchase
             ):
                 return "ignored", item.name
-            await self._async_order(item, key)
+            await self._async_order(item, key, store_status=store_status, ready=ready)
             if status == RECEIVED and key in item.stock.transit:
                 await self._async_receive(item, key)
+            elif ready and key in item.stock.transit:
+                self._tell_ready(item, item.stock.transit[key])
             return status, item.name
+
+    def _tell_ready(self, item: Consumable, order: Transit) -> None:
+        if self.on_ready is not None:
+            self.hass.async_create_task(self.on_ready(item, order.status))
 
     def _ordered_item(self, title: str | None, store: str | None, code: str | None) -> Consumable | None:
         for item in self.items.values():
@@ -541,7 +572,10 @@ class Inventory:
         wanted = title.strip().casefold()
         return next((item for item in self.items.values() if item.label.strip().casefold() == wanted), None)
 
-    async def _async_order(self, item: Consumable, key: str, quantity: int | None = None) -> None:
+    async def _async_order(
+        self, item: Consumable, key: str, quantity: int | None = None, *,
+        store_status: str | None = None, ready: bool = False,
+    ) -> None:
         """It is on its way: off the list, but not in stock yet."""
         stock = item.stock
         purchase = stock.purchase
@@ -554,7 +588,7 @@ class Inventory:
             credited=(*purchase.credited, uid) if uid is not None else purchase.credited,
         )
         if quantity:
-            stock = replace(stock, transit=stock.transit | {key: Transit(quantity, uid)})
+            stock = replace(stock, transit=stock.transit | {key: Transit(quantity, uid, store_status, ready)})
         else:
             stock = stock.without_transit(key)
         await self._async_commit(item, replace(stock, purchase=closed))

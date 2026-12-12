@@ -23,6 +23,9 @@ class Transit:
 
     quantity: int
     uid: str | None = None
+    # What the store calls the order's state now, and whether it may be picked up.
+    status: str | None = None
+    ready: bool = False
 
 
 @dataclass(frozen=True)

@@ -39,10 +39,12 @@
         "data": {
           "notify": "Send by default to: people, labels, phones (empty: nobody)",
           "notify_time": "Time",
-          "notify_url": "Open on tap, for example /lovelace/supplies (optional)"
+          "notify_url": "Open on tap, for example /lovelace/supplies (optional)",
+          "notify_pickup": "Tell when an order is ready for pickup"
         },
         "data_description": {
-          "notify": "If a consumable has its own Who to remind, only they are notified. A script can be typed in: script.name."
+          "notify": "If a consumable has its own Who to remind, only they are notified. A script can be typed in: script.name.",
+          "notify_pickup": "To the same people as the other notifications about the consumable. The order state comes from the store integration (MyOzon)."
         }
       }
     },
@@ -333,6 +335,14 @@
         "code": {
           "name": "Product code",
           "description": "The code of the product in this store."
+        },
+        "store_status": {
+          "name": "Store status",
+          "description": "What the store calls the order state, for example \"Ready for pickup\"."
+        },
+        "ready": {
+          "name": "Ready for pickup",
+          "description": "The order waits at the pickup point."
         }
       }
     }
