@@ -333,13 +333,13 @@ class ConsumableFlow(ConfigSubentryFlow):
 _PRODUCT_FIELDS = {
     vol.Required("name"): str,
     vol.Optional("aliases"): str,
-    vol.Required("stores", default=[OZON]): selector.SelectSelector(
+    # No store at all: the product only stays on the shopping list.
+    vol.Optional("stores"): selector.SelectSelector(
         selector.SelectSelectorConfig(
             options=list(STORE_CODES), multiple=True, translation_key="store",
             mode=selector.SelectSelectorMode.LIST,
         )
     ),
-    vol.Optional("list_only", default=False): selector.BooleanSelector(),
     vol.Optional("ozon_sku"): str,
     vol.Optional("perekrestok_plu"): str,
 }
@@ -389,8 +389,7 @@ class ProductFlow(ConfigSubentryFlow):
             target = data.pop(CONF_CATEGORY, entry.entry_id)
             if not data.get("name"):
                 errors["name"] = "required"
-            if not data.get("stores"):
-                errors["stores"] = "required"
+            data["stores"] = list(user_input.get("stores") or [])
             if data.get("ozon_sku"):
                 data["ozon_sku"] = _ozon_sku(data["ozon_sku"])
                 if data["ozon_sku"] is None:
@@ -422,7 +421,7 @@ class ProductFlow(ConfigSubentryFlow):
                         return self.async_abort(reason="product_moved")
                 return self.async_update_and_abort(entry, current, title=data["name"], data=data)
 
-        suggested = user_input or (dict(current.data) if current else {})
+        suggested = user_input or (dict(current.data) if current else {"stores": [OZON]})
         if categories and CONF_CATEGORY not in suggested:
             suggested = suggested | {CONF_CATEGORY: entry.entry_id}
         return self.async_show_form(
