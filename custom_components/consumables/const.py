@@ -27,6 +27,10 @@ RESET = "reset"
 RISE = "rise"
 # A week of scheduled use is written off on Sunday at this hour.
 WEEK_DONE_HOUR = 21
+# By default the week's use is written off on Sunday evening.
+DEFAULT_WRITE_OFF_DAYS = ("sun",)
+DEFAULT_WRITE_OFF_TIME = "21:00:00"
+WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 # Uses closer together than this are one use reported twice.
 SAME_USE_SECONDS = 60
 MAX_STOCK = 10000

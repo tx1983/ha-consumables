@@ -3,7 +3,7 @@
 from asyncio import Lock
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field, replace
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 import logging
 from math import isfinite
 from typing import Any
@@ -19,7 +19,7 @@ from homeassistant.util import dt as dt_util
 from .const import (
     ASK, CANCELLED, ITEM_TYPE, KEEP_ORDERS, LEARN_MIN_DAYS, LEARN_UNITS, LIFETIME, MANUAL, MAX_STOCK,
     ORDERED, PURCHASE_LEAD_DAYS, RECEIVED, RESET, RISE, SAME_USE_SECONDS, SCHEDULE, OPENED_BY_HAND, UNSENSED, USES,
-    WEEK_DONE_HOUR,
+    WEEK_DONE_HOUR, DEFAULT_WRITE_OFF_DAYS, DEFAULT_WRITE_OFF_TIME, WEEKDAYS,
 )
 from .catalog import all_products
 from .products import Product
@@ -45,6 +45,8 @@ class Stock:
     lasted: tuple[int, ...] = ()
     # The last week written off by the schedule, as its Monday.
     charged_week: str | None = None
+    # When the schedule was last written off up to.
+    charged_at: str | None = None
     # Uses of the unit in place, and the sensor value that gave the last one.
     uses: int = 0
     last_use: str | None = None
@@ -99,14 +101,6 @@ def _monday(day: date) -> date:
     return day - timedelta(days=day.weekday())
 
 
-def _last_done_week(now: datetime) -> date:
-    """The Monday of the last week whose use is complete."""
-    week = _monday(now.date())
-    if now.weekday() == 6 and now.hour >= WEEK_DONE_HOUR:
-        return week
-    return week - timedelta(days=7)
-
-
 class Consumable:
     """The settings and live resource of one consumable."""
 
@@ -140,6 +134,10 @@ class Consumable:
         ) if self.mode == SCHEDULE else ()
         start = subentry.data.get("weekly_from")
         self.weekly_from = _monday(date.fromisoformat(start) if start else date(2026, 1, 5))
+        # The week's pieces are written off one a day on these days, the rest on the last one.
+        days = subentry.data.get("write_off_days") or DEFAULT_WRITE_OFF_DAYS
+        self.write_off_days = sorted({WEEKDAYS.index(day) for day in days if day in WEEKDAYS}) or [6]
+        self.write_off_time = time.fromisoformat(subentry.data.get("write_off_time") or DEFAULT_WRITE_OFF_TIME)
         self.uses_per_unit = int(subentry.data.get("uses_per_unit") or 0) if self.mode == USES else 0
         self.people: list[str] = subentry.data.get("people") or []
         self.use_minimum: float | None = subentry.data.get("use_minimum")
@@ -150,7 +148,7 @@ class Consumable:
             if saved["inputs"] != self.inputs:
                 self.stock = replace(
                     self.stock, last_reset=None, pending_reset=None, before_reset=None, used_rise=None,
-                    charged_week=None, uses=0, last_use=None,
+                    charged_week=None, charged_at=None, uses=0, last_use=None,
                 )
         self.remaining: float | None = None
         self.recent_rise: float | None = None
@@ -174,14 +172,27 @@ class Consumable:
         value = self.read_resource(state)
         return value is not None and value >= self.use_minimum
 
-    def scheduled_use(self, after: date, until: date) -> int:
-        """Pieces used in the weeks after one Monday up to and including another."""
-        total = 0
-        week = max(after + timedelta(days=7), self.weekly_from)
-        while week <= until:
-            total += self.weekly[(week - self.weekly_from).days // 7 % len(self.weekly)]
+    def week_use(self, monday: date) -> int:
+        if monday < self.weekly_from:
+            return 0
+        return self.weekly[(monday - self.weekly_from).days // 7 % len(self.weekly)]
+
+    def write_offs(self, after: datetime, until: datetime) -> list[tuple[datetime, int]]:
+        """The write-offs due after one moment up to and including another."""
+        found = []
+        week = _monday(after.date())
+        while week <= until.date():
+            use = self.week_use(week)
+            # One a day, in order; what is left goes on the last day.
+            shares = [0] * len(self.write_off_days)
+            for piece in range(use):
+                shares[min(piece, len(shares) - 1)] += 1
+            for day, share in zip(self.write_off_days, shares):
+                moment = datetime.combine(week + timedelta(days=day), self.write_off_time, tzinfo=until.tzinfo)
+                if after < moment <= until:
+                    found.append((moment, share))
             week += timedelta(days=7)
-        return total
+        return found
 
     def uses(self, pieces: int) -> int:
         """Replacements a purchase of this many pieces brings."""
@@ -662,15 +673,22 @@ class Inventory:
     async def _async_write_off(self, item: Consumable) -> None:
         """Take what the schedule used, weeks missed while Home Assistant was off included."""
         stock = item.stock
-        done = _last_done_week(dt_util.now())
-        if stock.charged_week is None:
-            await self._async_commit(item, replace(stock, charged_week=done.isoformat()))
+        now = dt_util.now()
+        if stock.charged_at is not None:
+            after = datetime.fromisoformat(stock.charged_at)
+        elif stock.charged_week is not None:
+            # Saved before write-off days existed: that week ended on Sunday evening.
+            sunday = date.fromisoformat(stock.charged_week) + timedelta(days=6)
+            after = datetime.combine(sunday, time(WEEK_DONE_HOUR), tzinfo=now.tzinfo)
+        else:
+            # New: only what is still to come.
+            await self._async_commit(item, replace(stock, charged_at=now.isoformat()))
             return
-        charged = date.fromisoformat(stock.charged_week)
-        if done > charged:
-            used = item.scheduled_use(charged, done)
+        due = item.write_offs(after, now)
+        if due:
+            used = sum(share for _, share in due)
             await self._async_commit(
-                item, replace(stock, count=max(0, stock.count - used), charged_week=done.isoformat())
+                item, replace(stock, count=max(0, stock.count - used), charged_at=now.isoformat()),
             )
 
     async def _async_resource(self, item: Consumable, event: Event[EventStateChangedData]) -> None:

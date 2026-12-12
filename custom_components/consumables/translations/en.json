@@ -160,16 +160,19 @@
             "minimum_gain": "Minimum increase after replacement",
             "lifetime_days": "Service life, days",
             "people": "Who to remind (optional)",
-            "replace_below": "Remind to replace below this resource value (optional)"
+            "replace_below": "Remind to replace below this resource value (optional)",
+            "write_off_days": "Days to write off",
+            "write_off_time": "Time to write off"
           },
           "data_description": {
-            "weekly_use": "One number, or several that take turns week by week: “1, 2” is one piece this week and two the next. Written off on Sundays at 21:00.",
+            "weekly_use": "One number or several in turn: \"1, 2\" means one piece this week, two the next, and again.",
             "weekly_from": "Any day of the week that the first number is for. Empty means this week.",
             "source": "To count uses, pick a sensor that gets a new value after each use, such as the last session of a toothbrush. Otherwise a sensor of the remaining resource.",
             "use_minimum": "For example 30 for the attribute duration_seconds: sessions shorter than 30 seconds do not count.",
             "lifetime_days": "Counted from the replacement. The Replace by date can be corrected afterwards.",
             "people": "People and labels together: 👤 goes to that person’s phone, 🏷️ to everybody with that label. Empty: to what is chosen under Configure.",
-            "replace_below": "Once a day until the resource recovers. May be lower than the purchase threshold: buy a spare at 10, replace at 1."
+            "replace_below": "Once a day until the resource recovers. May be lower than the purchase threshold: buy a spare at 10, replace at 1.",
+            "write_off_days": "One piece on each ticked day in order; what is left goes on the last one. For example, \"1, 2\" with Saturday and Sunday: a week with one piece is Saturday, a week with two is Saturday and Sunday."
           }
         }
       },
@@ -201,6 +204,17 @@
       "options": {
         "ozon": "Ozon",
         "perekrestok": "Perekrestok"
+      }
+    },
+    "weekday": {
+      "options": {
+        "mon": "Monday",
+        "tue": "Tuesday",
+        "wed": "Wednesday",
+        "thu": "Thursday",
+        "fri": "Friday",
+        "sat": "Saturday",
+        "sun": "Sunday"
       }
     }
   },

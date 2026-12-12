@@ -24,6 +24,7 @@ from homeassistant.util import dt as dt_util
 from .catalog import is_catalog, main_entry, product_subentries
 
 from .const import (
+    DEFAULT_WRITE_OFF_DAYS, DEFAULT_WRITE_OFF_TIME, WEEKDAYS,
     ASK, CONF_CATEGORY, CONF_KIND, CONF_NOTIFY, CONF_NOTIFY_PICKUP, CONF_NOTIFY_TIME, CONF_NOTIFY_URL,
     DEFAULT_NOTIFY_TIME, DOMAIN, ITEM_TYPE, KIND_CATALOG, LIFETIME, MANUAL, MAX_LIFETIME_DAYS,
     MAX_STOCK, OZON, PRODUCT_TYPE, RESET, RISE, SCHEDULE, STORE_CODES, UNSENSED, USES,
@@ -105,6 +106,13 @@ def _details_schema(mode: str, recipients: dict[str, str]) -> vol.Schema:
     if mode == SCHEDULE:
         fields[vol.Required("weekly_use")] = str
         fields[vol.Optional("weekly_from")] = selector.DateSelector()
+        fields[vol.Required("write_off_days", default=list(DEFAULT_WRITE_OFF_DAYS))] = selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=list(WEEKDAYS), multiple=True, translation_key="weekday",
+                mode=selector.SelectSelectorMode.LIST,
+            )
+        )
+        fields[vol.Required("write_off_time", default=DEFAULT_WRITE_OFF_TIME)] = selector.TimeSelector()
     if mode not in UNSENSED:
         fields[vol.Required("source")] = selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor"))
         fields[vol.Optional("attribute")] = str
@@ -283,6 +291,8 @@ class ConsumableFlow(ConfigSubentryFlow):
             else:
                 data["weekly_use"] = weekly
                 data.setdefault("weekly_from", dt_util.now().date().isoformat())
+            if not data.get("write_off_days"):
+                errors["write_off_days"] = "required"
         if mode not in UNSENSED:
             low = data["depleted_below"]
             full = data["uses_per_unit"] if mode == USES else data["new_at_least"]
