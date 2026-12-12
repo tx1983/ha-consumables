@@ -79,6 +79,7 @@ def async_register(hass: HomeAssistant) -> None:
                 "stores": list(stores),
                 "codes": product.codes if product else {},
                 "pack": pack,
+                "list_only": bool(product and product.list_only),
             }
         return {"matches": matches}
 

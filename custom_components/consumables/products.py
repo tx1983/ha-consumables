@@ -21,14 +21,19 @@ class Product:
     aliases: tuple[str, ...]
     stores: tuple[str, ...]
     codes: dict[str, str]
+    # Stays on the shopping list: no store puts it in a cart.
+    list_only: bool = False
 
     @classmethod
     def load(cls, key: str, data: Mapping[str, Any]) -> Product:
         stores = tuple(data["stores"])
+        list_only = bool(data.get("list_only"))
         return cls(
-            key, data["name"], split_aliases(data.get("aliases")), stores,
+            key, data["name"], split_aliases(data.get("aliases")), () if list_only else stores,
             # A code of a store that is not allowed must not leak into an order.
+            # A list-only product keeps them, so that an order made by hand is still recognised.
             {store: data[field] for store, field in STORE_CODES.items() if store in stores and data.get(field)},
+            list_only,
         )
 
 

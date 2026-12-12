@@ -64,12 +64,14 @@
             "name": "Name",
             "aliases": "Other names, comma-separated (optional)",
             "stores": "Where it may be bought",
+            "list_only": "Do not put in a cart",
             "ozon_sku": "Ozon product: SKUs or links separated by commas, most wanted first (optional)",
             "perekrestok_plu": "Perekrestok product: PLUs separated by commas, most wanted first (optional)"
           },
           "data_description": {
             "aliases": "What else this product is called in the shopping list.",
-            "stores": "The product is never looked for in other stores, even if it is sold out here."
+            "stores": "The product is never looked for in other stores, even if it is sold out here.",
+            "list_only": "The product only stays on the shopping list: the cart buttons skip it. You buy it yourself, for example in a shop nearby."
           }
         },
         "reconfigure": {
@@ -78,6 +80,7 @@
             "name": "Name",
             "aliases": "Other names, comma-separated (optional)",
             "stores": "Where it may be bought",
+            "list_only": "Do not put in a cart",
             "ozon_sku": "Ozon product: SKUs or links separated by commas, most wanted first (optional)",
             "perekrestok_plu": "Perekrestok product: PLUs separated by commas, most wanted first (optional)",
             "category": "Category"
@@ -85,6 +88,7 @@
           "data_description": {
             "aliases": "What else this product is called in the shopping list.",
             "stores": "The product is never looked for in other stores, even if it is sold out here.",
+            "list_only": "The product only stays on the shopping list: the cart buttons skip it. You buy it yourself, for example in a shop nearby.",
             "category": "Pick another category to move the product there. Consumables that use it stay linked."
           }
         }

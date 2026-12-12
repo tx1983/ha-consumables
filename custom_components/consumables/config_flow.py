@@ -339,6 +339,7 @@ _PRODUCT_FIELDS = {
             mode=selector.SelectSelectorMode.LIST,
         )
     ),
+    vol.Optional("list_only", default=False): selector.BooleanSelector(),
     vol.Optional("ozon_sku"): str,
     vol.Optional("perekrestok_plu"): str,
 }
