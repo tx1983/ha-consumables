@@ -557,7 +557,9 @@ class Inventory:
             item = listed or self._ordered_item(title, store, code)
             if item is None:
                 return "not_found", None
-            if listed is None and (
+            # A store item from the shopping list was put there on purpose, even with
+            # stock to spare (the product's button): its order counts.
+            if listed is None and uid is None and (
                 # Nobody waits for it, or it may have been counted long ago.
                 status == RECEIVED or item.stock.purchase.uid is None and not item.needs_purchase
             ):
