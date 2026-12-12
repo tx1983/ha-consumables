@@ -67,7 +67,7 @@ Click **Add product** to describe something you buy: its name, other names you u
 
 To keep a long product list tidy, add more entries of the integration: each is a product category shown as its own block. Products are found across all categories, and editing a product lets you move it to another category. Store integrations, such as MyOzon, then order that exact product, and never look for it in a store you did not select, even when it is sold out elsewhere.
 
-Each product gets an **Add to shopping list** button. To track its stock too, select the product in a consumable; the consumable then uses the product's name in the shopping list. Nothing is put in a store's cart by Consumables itself.
+Each product gets an **Add to shopping list** button. To track its stock too, select the product in a consumable; the consumable then uses the product's name in the shopping list, and its device page links to the product under «Connected via». Nothing is put in a store's cart by Consumables itself.
 
 An item that only mentions a product, such as "coffee filters" for "coffee", is not ordered as that product, but the store restriction still applies to it.
 
