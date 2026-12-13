@@ -435,14 +435,18 @@ class Inventory:
 
     async def async_add_product(self, product: Product) -> bool:
         """Put a product on the shopping list unless it is already there; True if added."""
+        return await self.async_add_title(product.name)
+
+    async def async_add_title(self, name: str) -> bool:
+        """Put a line on the shopping list unless it is already there; True if added."""
         async with self._lock:
             if self._stopped:
                 return False
             items = await self.shopping.async_items()
-            title = product.name.strip().casefold()
+            title = name.strip().casefold()
             if any(not row.completed and row.title.strip().casefold() == title for row in items.values()):
                 return False
-            await self.shopping.async_add(product.name)
+            await self.shopping.async_add(name.strip())
             return True
 
     async def async_report_low(self, item: Consumable) -> str:

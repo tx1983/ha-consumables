@@ -29,16 +29,21 @@ _NEW_ONE = (
     "(новый|новую|новая|новое|новые|нового|следующий|следующую|следующая|следующее|следующие"
     "|другой|другую|другая|другое|другие|запасной|запасную|запасная|запасное|запасные|очередной|очередную|очередная|свежий|свежую|свежая)"
 )
-_START = "[отметь|запиши|запомни] [что] [я|мы]"
-_RAN_OUT = "(закончился|закончилась|закончилось|закончились|кончился|кончилась|кончилось|кончились)"
+_VERB = "[отметь|запиши|запомни|отметить|записать|запомнить]"
+_START = f"{_VERB} [что] [я|мы]"
+_RAN_OUT = (
+    "(закончился|закончилась|закончилось|закончились|кончился|кончилась|кончилось|кончились"
+    "|заканчивается|заканчиваются|кончается|кончаются)"
+)
 _RAN_OUT_SENTENCES = {
     "ru": [
-        f"[что] [у нас|у меня] [уже] {_RAN_OUT} {{item}}",
-        f"[что] {{item}} [у нас|у меня] [уже] {_RAN_OUT}",
+        f"{_VERB} [что] [у нас|у меня] [уже] {_RAN_OUT} {{item}}",
+        f"{_VERB} [что] {{item}} [у нас|у меня] [уже] {_RAN_OUT}",
     ],
     "en": [
         "[that] [I|we] (ran|are|have run) out of {item}",
         "[that] [the] {item} (ran|has run) out",
+        "[that] [I|we] (are|'re) running (out of|low on) {item}",
     ],
 }
 _SENTENCES = {
@@ -47,7 +52,7 @@ _SENTENCES = {
         f"{_START} {_TOOK} {_NEW_ONE} {{item}}",
         f"{{item}} [я|мы] {_OPENED}",
         f"{{item}} [я|мы] {_TOOK} [на] {_NEW_ONE}",
-        f"[отметь|запиши|запомни] [что] (открыт|открыта|открыто|открыты|начат|начата|начато|начаты) {_NEW_ONE} {{item}}",
+        f"{_VERB} [что] (открыт|открыта|открыто|открыты|начат|начата|начато|начаты) {_NEW_ONE} {{item}}",
         f"[в ход] (пошел|пошёл|пошла|пошло|пошли|начался|началась|началось|начались) {_NEW_ONE} {{item}}",
         "(спиши|спишите|списать) {item}",
     ],
@@ -60,10 +65,10 @@ _SENTENCES = {
 
 # What gets into {item} besides the name: the sentence around it, and the packaging.
 _NOISE = re.compile(
-    r"\b(?:я|мы|что|отметь|запиши|запомни|и|new"
+    r"\b(?:я|мы|что|отметь|запиши|запомни|отметить|записать|запомнить|у нас|у меня|уже|и|new"
     r"|нов(?:ый|ую|ое|ые|ая|ого|ой|ых)|следующ(?:ий|ую|ее|ие|ая|его)|очередн(?:ой|ую|ая)"
     r"|друг(?:ой|ую|ая|ое|ие)|запасн(?:ой|ую|ая|ое|ые)|свеж(?:ий|ую|ая|ее|ие)|один|одну|одна|одно"
-    r"|законч(?:ился|илась|илось|ились)|конч(?:ился|илась|илось|ились))\b",
+    r"|законч(?:ился|илась|илось|ились)|конч(?:ился|илась|илось|ились)|заканчива(?:ется|ются)|конча(?:ется|ются))\b",
     re.IGNORECASE,
 )
 _PACKAGING = re.compile(
@@ -108,14 +113,21 @@ def _clean(spoken: str) -> str:
     return _PACKAGING.sub("", " ".join(_NOISE.sub(" ", spoken).split()))
 
 
-async def _async_product(inventory: Inventory, spoken: str, text: dict[str, str]) -> str:
+async def _async_product(
+    inventory: Inventory, spoken: str, text: dict[str, str], *, anything: bool = False
+) -> str:
     """Not a consumable: put the catalog product on the list under its own name.
 
     The exact name is what ties the list item to the product's store codes.
+    With anything, a name no product has goes on the list as it was said.
     """
     products = all_products(inventory.hass)
     names = [(product.id, name) for product in products.values() for name in (product.name, *product.aliases)]
     found = [products[key] for key in find_names(spoken, names)]
+    if not found and anything and spoken:
+        name = spoken[0].upper() + spoken[1:]
+        added = await inventory.async_add_title(name)
+        return text["added" if added else "already_listed"].format(name=name)
     if len(found) != 1:
         key = "ambiguous" if found else "not_found"
         return text[key].format(matches=", ".join(product.name for product in found), spoken=spoken)
@@ -148,7 +160,8 @@ async def async_ran_out(inventory: Inventory, spoken: str, language: str) -> str
     spoken = _clean(spoken)
     items = find_items(inventory, spoken)
     if not items:
-        return await _async_product(inventory, spoken, text)
+        # Whatever ran out is to be bought, known or not.
+        return await _async_product(inventory, spoken, text, anything=True)
     if len(items) != 1:
         return text["ambiguous"].format(matches=", ".join(item.name for item in items))
     item = items[0]
