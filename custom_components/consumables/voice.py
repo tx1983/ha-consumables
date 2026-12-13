@@ -176,7 +176,12 @@ def async_listen(hass: HomeAssistant, inventory: Inventory) -> Callable[[], None
             manager.register_trigger(sentences=_SENTENCES[language], trigger_callback=heard),
             manager.register_trigger(sentences=_RAN_OUT_SENTENCES[language], trigger_callback=ran_out),
         ]
-        return lambda: [unsub() for unsub in unsubs]
+
+        def unregister() -> None:
+            for unsub in unsubs:
+                unsub()
+
+        return unregister
     except (ImportError, AttributeError, KeyError, TypeError):
         _LOGGER.warning("Voice phrases are not supported by this Home Assistant version", exc_info=True)
         return lambda: None
