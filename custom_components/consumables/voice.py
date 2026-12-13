@@ -1,4 +1,4 @@
-"""Voice phrases such as "I opened a new shampoo"."""
+"""Voice phrases such as "I opened a new shampoo" or "we ran out of shower gel"."""
 
 from __future__ import annotations
 
@@ -9,6 +9,8 @@ from typing import Any
 
 from homeassistant.core import HomeAssistant
 
+from .catalog import all_products
+from .names import find_names
 from .runtime import Inventory
 from .services import find_items
 
@@ -28,6 +30,17 @@ _NEW_ONE = (
     "|другой|другую|другая|другое|другие|запасной|запасную|запасная|запасное|запасные|очередной|очередную|очередная|свежий|свежую|свежая)"
 )
 _START = "[отметь|запиши|запомни] [что] [я|мы]"
+_RAN_OUT = "(закончился|закончилась|закончилось|закончились|кончился|кончилась|кончилось|кончились)"
+_RAN_OUT_SENTENCES = {
+    "ru": [
+        f"[что] [у нас|у меня] [уже] {_RAN_OUT} {{item}}",
+        f"[что] {{item}} [у нас|у меня] [уже] {_RAN_OUT}",
+    ],
+    "en": [
+        "[that] [I|we] (ran|are|have run) out of {item}",
+        "[that] [the] {item} (ran|has run) out",
+    ],
+}
 _SENTENCES = {
     "ru": [
         f"{_START} {_OPENED} {{item}}",
@@ -69,6 +82,10 @@ _TEXT = {
         "ambiguous": "Уточните, что именно: {matches}?",
         "not_found": "Не знаю такого расходника: {spoken}.",
         "unavailable": "Не получилось записать, попробуйте позже.",
+        "added": "{name}: добавил в список покупок.",
+        "already_listed": "{name} уже в списке покупок.",
+        "in_stock": "{name}: в запасе есть ещё {stock}.",
+        "on_the_way": "{name}: новый уже едет.",
     },
     "en": {
         "opened": "{name}: one used, {stock} left in stock.",
@@ -79,18 +96,42 @@ _TEXT = {
         "ambiguous": "Which one: {matches}?",
         "not_found": "I do not know this consumable: {spoken}.",
         "unavailable": "Could not note that, try again later.",
+        "added": "{name}: added to the shopping list.",
+        "already_listed": "{name} is already on the shopping list.",
+        "in_stock": "{name}: {stock} more in stock.",
+        "on_the_way": "{name}: a new one is on its way.",
     },
 }
+
+
+def _clean(spoken: str) -> str:
+    return _PACKAGING.sub("", " ".join(_NOISE.sub(" ", spoken).split()))
+
+
+async def _async_product(inventory: Inventory, spoken: str, text: dict[str, str]) -> str:
+    """Not a consumable: put the catalog product on the list under its own name.
+
+    The exact name is what ties the list item to the product's store codes.
+    """
+    products = all_products(inventory.hass)
+    names = [(product.id, name) for product in products.values() for name in (product.name, *product.aliases)]
+    found = [products[key] for key in find_names(spoken, names)]
+    if len(found) != 1:
+        key = "ambiguous" if found else "not_found"
+        return text[key].format(matches=", ".join(product.name for product in found), spoken=spoken)
+    added = await inventory.async_add_product(found[0])
+    return text["added" if added else "already_listed"].format(name=found[0].name)
 
 
 async def async_opened(inventory: Inventory, spoken: str, language: str) -> str:
     """Write off a spare of what was named, and say what came of it."""
     text = _TEXT[language]
-    spoken = _PACKAGING.sub("", " ".join(_NOISE.sub(" ", spoken).split()))
+    spoken = _clean(spoken)
     items = find_items(inventory, spoken)
+    if not items:
+        return await _async_product(inventory, spoken, text)
     if len(items) != 1:
-        key = "ambiguous" if items else "not_found"
-        return text[key].format(matches=", ".join(item.name for item in items), spoken=spoken)
+        return text["ambiguous"].format(matches=", ".join(item.name for item in items))
     item = items[0]
     status = await inventory.async_report_opened(item)
     if status != "opened":
@@ -101,6 +142,21 @@ async def async_opened(inventory: Inventory, spoken: str, language: str) -> str:
     return reply + (text["listed"] if item.stock.purchase.uid is not None else "")
 
 
+async def async_ran_out(inventory: Inventory, spoken: str, language: str) -> str:
+    """Something ran out: buy a new one, as the «Running low» button does."""
+    text = _TEXT[language]
+    spoken = _clean(spoken)
+    items = find_items(inventory, spoken)
+    if not items:
+        return await _async_product(inventory, spoken, text)
+    if len(items) != 1:
+        return text["ambiguous"].format(matches=", ".join(item.name for item in items))
+    item = items[0]
+    status = await inventory.async_report_low(item)
+    key = "added" if status in ("added", "pending") else status
+    return text[key].format(name=item.name, stock=item.stock.count)
+
+
 def async_listen(hass: HomeAssistant, inventory: Inventory) -> Callable[[], None]:
     """Answer the phrases in Assist and in everything connected to it."""
     language = "ru" if hass.config.language == "ru" else "en"
@@ -108,13 +164,19 @@ def async_listen(hass: HomeAssistant, inventory: Inventory) -> Callable[[], None
     async def heard(user_input: Any, result: Any) -> str | None:
         return await async_opened(inventory, str(result.entities["item"].value), language)
 
+    async def ran_out(user_input: Any, result: Any) -> str | None:
+        return await async_ran_out(inventory, str(result.entities["item"].value), language)
+
     try:
         # Not a public API of Home Assistant: without it only the phrases are lost.
         from homeassistant.components.conversation.agent_manager import get_agent_manager
 
-        return get_agent_manager(hass).register_trigger(
-            sentences=_SENTENCES[language], trigger_callback=heard,
-        )
+        manager = get_agent_manager(hass)
+        unsubs = [
+            manager.register_trigger(sentences=_SENTENCES[language], trigger_callback=heard),
+            manager.register_trigger(sentences=_RAN_OUT_SENTENCES[language], trigger_callback=ran_out),
+        ]
+        return lambda: [unsub() for unsub in unsubs]
     except (ImportError, AttributeError, KeyError, TypeError):
         _LOGGER.warning("Voice phrases are not supported by this Home Assistant version", exc_info=True)
         return lambda: None

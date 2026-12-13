@@ -98,7 +98,7 @@ actions:
   - set_conversation_response: "{{ result.name }}: {{ result.status }}"
 ```
 
-Assist also understands "I opened a new shampoo" without any automation.
+Assist also understands "I opened a new shampoo" without any automation. "We ran out of shampoo" puts a new one on the shopping list, as **Running low** does. A name that is no consumable but a catalog product, such as "we ran out of shower gel", puts that product on the shopping list under its catalog name, so stores find it by its saved code.
 
 ## Entities
 

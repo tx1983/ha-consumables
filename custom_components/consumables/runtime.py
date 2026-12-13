@@ -433,15 +433,17 @@ class Inventory:
                 await self._async_commit(item, replace(stock, count=max(0, stock.count - 1)))
                 await self._async_reconcile(item)
 
-    async def async_add_product(self, product: Product) -> None:
-        """Put a product on the shopping list unless it is already there."""
+    async def async_add_product(self, product: Product) -> bool:
+        """Put a product on the shopping list unless it is already there; True if added."""
         async with self._lock:
             if self._stopped:
-                return
+                return False
             items = await self.shopping.async_items()
             title = product.name.strip().casefold()
-            if not any(not row.completed and row.title.strip().casefold() == title for row in items.values()):
-                await self.shopping.async_add(product.name)
+            if any(not row.completed and row.title.strip().casefold() == title for row in items.values()):
+                return False
+            await self.shopping.async_add(product.name)
+            return True
 
     async def async_report_low(self, item: Consumable) -> str:
         """Someone says the unit in use is running low: buy one unless there is a spare."""
