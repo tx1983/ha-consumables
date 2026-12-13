@@ -61,6 +61,8 @@ To order an exact item in a store, pick a **Product** for the consumable: store 
 
 In the **I report it or get asked** mode, **Runs out soon** turns on 7 days before **Replace by**. If you pick people, labels or phones under **Configure**, a notification then asks whether the unit is really running low; the purchase is added only after you confirm. The same setting sends reminders for the **By date** mode. Press **Opened a new unit** when you start the next one. From then on, the service life is the average of the last three units.
 
+To also get a task, pick a to-do list (for example Google Tasks) under **Configure → To-do list for replacement tasks**. Seven days before **Replace by** it gets a task «🔧 Replace: …» due that day; the due date follows changes of **Replace by**, and **Opened a new unit** closes the task. A task you close or delete yourself is not made again for the same date. Leave the field empty for no tasks (the default).
+
 ## Products
 
 Click **Add product** to describe something you buy: its name, other names you use in the shopping list, the stores where it may be bought, and its codes in each store. Several codes are separated by commas, most wanted first; store integrations take the first one in stock.

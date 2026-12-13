@@ -40,11 +40,13 @@
           "notify": "Send by default to: people, labels, phones (empty: nobody)",
           "notify_time": "Time",
           "notify_url": "Open on tap, for example /lovelace/supplies (optional)",
-          "notify_pickup": "Tell when an order is ready for pickup"
+          "notify_pickup": "Tell when an order is ready for pickup",
+          "tasks_list": "To-do list for replacement tasks (optional)"
         },
         "data_description": {
           "notify": "If a consumable has its own Who to remind, only they are notified. A script can be typed in: script.name.",
-          "notify_pickup": "To the same people as the other notifications about the consumable. The order state comes from the store integration (MyOzon)."
+          "notify_pickup": "To the same people as the other notifications about the consumable. The order state comes from the store integration (MyOzon).",
+          "tasks_list": "A week before a replacement date a task «🔧 Replace: …» due that day appears here, for example in Google Tasks. It is closed after «Opened a new unit». Leave empty for no tasks."
         }
       }
     },

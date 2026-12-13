@@ -25,7 +25,7 @@ from .catalog import is_catalog, main_entry, product_subentries
 
 from .const import (
     DEFAULT_WRITE_OFF_DAYS, DEFAULT_WRITE_OFF_TIME, WEEKDAYS,
-    ASK, CONF_CATEGORY, CONF_KIND, CONF_NOTIFY, CONF_NOTIFY_PICKUP, CONF_NOTIFY_TIME, CONF_NOTIFY_URL,
+    ASK, CONF_CATEGORY, CONF_KIND, CONF_NOTIFY, CONF_NOTIFY_PICKUP, CONF_NOTIFY_TIME, CONF_NOTIFY_URL, CONF_TASKS_LIST,
     DEFAULT_NOTIFY_TIME, DOMAIN, ITEM_TYPE, KIND_CATALOG, LIFETIME, MANUAL, MAX_LIFETIME_DAYS,
     MAX_STOCK, OZON, PRODUCT_TYPE, RESET, RISE, SCHEDULE, STORE_CODES, UNSENSED, USES,
 )
@@ -230,6 +230,10 @@ class NotifyOptionsFlow(OptionsFlow):
             vol.Required(CONF_NOTIFY_TIME, default=DEFAULT_NOTIFY_TIME): selector.TimeSelector(),
             vol.Optional(CONF_NOTIFY_URL): str,
             vol.Optional(CONF_NOTIFY_PICKUP, default=False): selector.BooleanSelector(),
+            # Empty: no tasks.
+            vol.Optional(CONF_TASKS_LIST): selector.EntitySelector(
+                selector.EntitySelectorConfig(domain="todo")
+            ),
         })
         return self.async_show_form(
             step_id="init",

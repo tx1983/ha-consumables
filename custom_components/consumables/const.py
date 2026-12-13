@@ -52,5 +52,6 @@ CONF_NOTIFY_TIME = "notify_time"
 CONF_NOTIFY_URL = "notify_url"
 # Tell when an order may be picked up; off unless chosen.
 CONF_NOTIFY_PICKUP = "notify_pickup"
+CONF_TASKS_LIST = "tasks_list"
 DEFAULT_NOTIFY_TIME = "20:00:00"
 POSTPONE_DAYS = 14
