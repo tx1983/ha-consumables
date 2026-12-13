@@ -363,6 +363,10 @@
         "ready": {
           "name": "Ready for pickup",
           "description": "The order waits at the pickup point."
+        },
+        "units": {
+          "name": "Pieces in the order",
+          "description": "How many pieces the order brings, when the store knows: 2 for a set of two canisters, say. It replaces the number Consumables worked out itself."
         }
       }
     }

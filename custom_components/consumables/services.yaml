@@ -76,3 +76,9 @@ report_order:
     ready:
       selector:
         boolean:
+    units:
+      selector:
+        number:
+          min: 1
+          max: 999
+          mode: box

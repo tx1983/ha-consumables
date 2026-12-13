@@ -553,9 +553,12 @@ class Inventory:
     async def async_report_order(
         self, key: str, status: str, *, uid: str | None = None, title: str | None = None,
         store: str | None = None, code: str | None = None,
-        store_status: str | None = None, ready: bool = False,
+        store_status: str | None = None, ready: bool = False, units: int | None = None,
     ) -> tuple[str, str | None]:
-        """A store says what became of an order; saying it again changes nothing."""
+        """A store says what became of an order; saying it again changes nothing.
+
+        units is how many pieces the order brings, when the store knows it.
+        """
         async with self._lock:
             if self._stopped:
                 return "unavailable", None
@@ -564,7 +567,10 @@ class Inventory:
                     return "unchanged", item.name
                 if key in item.stock.transit and status == ORDERED:
                     order = item.stock.transit[key]
-                    changed = replace(order, status=store_status or order.status, ready=ready)
+                    changed = replace(
+                        order, status=store_status or order.status, ready=ready,
+                        quantity=item.uses(units) if units else order.quantity,
+                    )
                     if changed == order:
                         return "unchanged", item.name
                     await self._async_commit(
@@ -599,8 +605,8 @@ class Inventory:
                 status == RECEIVED or item.stock.purchase.uid is None and not item.needs_purchase
             ):
                 return "ignored", item.name
-            quantity = None
-            if listed is None and uid is not None:
+            quantity = item.uses(units) if units else None
+            if quantity is None and listed is None and uid is not None:
                 # The store said how many pieces it put in the cart; else one pack.
                 quantity = item.uses(item.stock.units.get(uid) or item.pack)
             await self._async_order(item, key, quantity, store_status=store_status, ready=ready)
