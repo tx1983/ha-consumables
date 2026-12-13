@@ -26,14 +26,15 @@ def async_link_products(hass: HomeAssistant, inventory: Inventory | None = None)
     if inventory is None:
         return
     registry = dr.async_get(hass)
+
+    def find(key: str) -> dr.DeviceEntry | None:
+        return next(iter(registry.async_get_devices(identifiers={(DOMAIN, key)})), None)
+
     for item in inventory.items.values():
-        device = registry.async_get_device(identifiers={(DOMAIN, item.id)})
+        device = find(item.id)
         if device is None:
             continue
-        product = (
-            registry.async_get_device(identifiers={(DOMAIN, item.product.id)})
-            if item.product is not None else None
-        )
+        product = find(item.product.id) if item.product is not None else None
         via = product.id if product is not None else None
         if device.via_device_id != via:
             registry.async_update_device(device.id, via_device_id=via)
