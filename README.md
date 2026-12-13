@@ -83,6 +83,7 @@ An item that only mentions a product, such as "coffee filters" for "coffee", is 
 | `consumables.postpone` | Ask about the consumable with this `name` again in `days` days (14 by default). |
 | `consumables.report_order` | For store integrations: an `order` is `ordered`, `received` or `cancelled`. The product is found by the list item `uid` or `title`, or by its `code` in a `store`. |
 | `consumables.set_purchase_units` | For store integrations: how many pieces the purchase for the shopping list item with this `uid` really brings (`units`). |
+| `consumables.report_order` | For store integrations: an order was placed, received or cancelled. `units`, if given, is how many pieces the order brings; it replaces the number Consumables worked out, also for an order already on its way. |
 
 `name` may be a part of the name, in any grammatical form, so it can come straight from a voice command:
 
