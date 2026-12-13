@@ -11,7 +11,7 @@ from homeassistant.helpers.event import async_track_time_change
 
 from .const import (
     CONF_NOTIFY, CONF_NOTIFY_PICKUP, CONF_NOTIFY_TIME, CONF_NOTIFY_URL, DEFAULT_NOTIFY_TIME, LIFETIME,
-    POSTPONE_DAYS, PURCHASE_LEAD_DAYS,
+    POSTPONE_DAYS,
 )
 from .recipients import as_list, targets
 from .runtime import Consumable, Inventory
@@ -97,7 +97,7 @@ class Asker:
                 await self._async_send(
                     item, self.text["ask_title"].format(name=item.name), self.text["ask"], ask=True,
                 )
-            elif item.mode == LIFETIME and item.days_left == PURCHASE_LEAD_DAYS:
+            elif item.mode == LIFETIME and item.days_left == item.lead_days:
                 title = self.text["due_title"].format(name=item.name, date=f"{item.replace_by:%d.%m.%Y}")
                 await self._async_send(item, title, self._spare(item))
             elif item.mode == LIFETIME and item.days_left == 0:

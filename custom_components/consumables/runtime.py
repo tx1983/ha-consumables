@@ -28,6 +28,7 @@ from .purchase import ListItem, Purchase, Restock, ShoppingList, Transit, bind, 
 _LOGGER = logging.getLogger(__name__)
 _NO_STATE = ("unknown", "unavailable")
 _RESET_WAIT = 15 * 60
+SCHEDULE_HORIZON_DAYS = 3650
 _RESET_EVENT_ORDER_WINDOW = 30
 
 
@@ -120,6 +121,7 @@ class Consumable:
         self.per_use = max(1, int(subentry.data.get("per_use") or 1))
         # Buy as soon as this few spares are left, instead of waiting for the last one.
         self.reorder_at = max(0, int(subentry.data.get("reorder_at") or 0))
+        self.lead_days = max(0, int(subentry.data.get("lead_days", PURCHASE_LEAD_DAYS)))
         self.mode = subentry.data["mode"]
         self.source = subentry.data.get("source") if self.mode not in UNSENSED else None
         self.attribute = subentry.data.get("attribute") or None
@@ -131,7 +133,8 @@ class Consumable:
             subentry.data.get("replace_below") if self.mode not in UNSENSED else None
         )
         self.minimum_gain = subentry.data.get("minimum_gain", 1.0)
-        self.lifetime: int | None = subentry.data.get("lifetime_days") or None
+        # The schedule form has no service life; ignore one left from another mode.
+        self.lifetime: int | None = (subentry.data.get("lifetime_days") or None) if self.mode != SCHEDULE else None
         # Pieces used week by week, repeating from the given week.
         self.weekly = tuple(
             int(part) for part in subentry.data.get("weekly_use", "").split(",") if part.strip()
@@ -213,17 +216,35 @@ class Consumable:
     @property
     def replace_by(self) -> date | None:
         raw = self.stock.replace_by
+        if self.mode == SCHEDULE:
+            return None
         return date.fromisoformat(raw) if raw else None
 
     @property
     def days_left(self) -> int | None:
+        if self.mode == SCHEDULE:
+            return self._runs_out_in()
         replace_by = self.replace_by
         return (replace_by - dt_util.now().date()).days if replace_by else None
+
+    def _runs_out_in(self) -> int | None:
+        """Days until the schedule uses up the stock."""
+        if not any(self.weekly):
+            return None
+        now = dt_util.now()
+        if self.stock.count <= 0:
+            return 0
+        used = 0
+        for moment, share in self.write_offs(now, now + timedelta(days=SCHEDULE_HORIZON_DAYS)):
+            used += share
+            if used >= self.stock.count:
+                return (moment.date() - now.date()).days
+        return None
 
     @property
     def due_soon(self) -> bool:
         days = self.days_left
-        return days is not None and days <= PURCHASE_LEAD_DAYS
+        return days is not None and days <= self.lead_days
 
     def installed(self, stock: Stock) -> Stock:
         """A new unit is in use: its service life starts today."""
@@ -657,7 +678,7 @@ class Inventory:
     async def async_postpone(self, item: Consumable, days: int) -> None:
         """Ask again this many days from now."""
         await self.async_set_replace_by(
-            item, dt_util.now().date() + timedelta(days=days + PURCHASE_LEAD_DAYS)
+            item, dt_util.now().date() + timedelta(days=days + item.lead_days)
         )
 
     async def async_set_replace_by(self, item: Consumable, value: date | None) -> None:
@@ -787,7 +808,7 @@ class Inventory:
             new_day = today != self._today
             self._today = today
             for item in self.items.values():
-                if new_day and item.replace_by is not None:
+                if new_day and (item.replace_by is not None or item.weekly):
                     async_dispatcher_send(self.hass, item.signal)
                 if item.weekly:
                     await self._async_write_off(item)

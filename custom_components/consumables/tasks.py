@@ -14,7 +14,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.event import async_call_later, async_track_time_interval
 from homeassistant.helpers.storage import Store
 
-from .const import CONF_TASKS_LIST, DOMAIN, PURCHASE_LEAD_DAYS
+from .const import CONF_TASKS_LIST, DOMAIN
 from .runtime import Consumable, Inventory
 
 _LOGGER = logging.getLogger(__name__)
@@ -86,7 +86,7 @@ class Tasks:
         due = item.replace_by
         days = item.days_left
         task = self.tasks.get(item.id)
-        if due is None or days is None or days > PURCHASE_LEAD_DAYS:
+        if due is None or days is None or days > item.lead_days:
             if task is None:
                 return False
             # Replaced, or the date moved away: the task is done.

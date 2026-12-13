@@ -121,13 +121,15 @@
             "pack_size": "Desired pack size for ordering",
             "per_use": "Pieces per replacement",
             "reorder_at": "Buy when spares drop to",
+            "lead_days": "Buy this many days before replacement",
             "initial_stock": "Unopened units at home",
             "mode": "How to detect a replacement"
           },
           "data_description": {
             "per_use": "For example 2 for mop pads replaced as a pair. Stock is counted in replacements.",
             "pack_size": "Only helps a store pick a pack, for example 8 rolls. Stock grows by what the store reports it ordered, or by one replacement if it reports nothing.",
-            "reorder_at": "0 means buy only when no spare is left. For example 6 capsules: the order goes out while a few washes are still left."
+            "reorder_at": "0 means buy only when no spare is left. For example 6 capsules: the order goes out while a few washes are still left.",
+            "lead_days": "When this many days are left before the replace-by date, the consumable goes to the shopping list. Allow for the delivery time."
           }
         },
         "reconfigure": {
@@ -139,12 +141,14 @@
             "pack_size": "Desired pack size for ordering",
             "per_use": "Pieces per replacement",
             "reorder_at": "Buy when spares drop to",
+            "lead_days": "Buy this many days before replacement",
             "mode": "How to detect a replacement"
           },
           "data_description": {
             "per_use": "For example 2 for mop pads replaced as a pair. Stock is counted in replacements.",
             "pack_size": "Only helps a store pick a pack, for example 8 rolls. Stock grows by what the store reports it ordered, or by one replacement if it reports nothing.",
-            "reorder_at": "0 means buy only when no spare is left. For example 6 capsules: the order goes out while a few washes are still left."
+            "reorder_at": "0 means buy only when no spare is left. For example 6 capsules: the order goes out while a few washes are still left.",
+            "lead_days": "When this many days are left before the replace-by date, the consumable goes to the shopping list. Allow for the delivery time."
           }
         },
         "details": {

@@ -27,7 +27,7 @@ from .const import (
     DEFAULT_WRITE_OFF_DAYS, DEFAULT_WRITE_OFF_TIME, WEEKDAYS,
     ASK, CONF_CATEGORY, CONF_KIND, CONF_NOTIFY, CONF_NOTIFY_PICKUP, CONF_NOTIFY_TIME, CONF_NOTIFY_URL, CONF_TASKS_LIST,
     DEFAULT_NOTIFY_TIME, DOMAIN, ITEM_TYPE, KIND_CATALOG, LIFETIME, MANUAL, MAX_LIFETIME_DAYS,
-    MAX_STOCK, OZON, PRODUCT_TYPE, RESET, RISE, SCHEDULE, STORE_CODES, UNSENSED, USES,
+    MAX_STOCK, OZON, PRODUCT_TYPE, PURCHASE_LEAD_DAYS, RESET, RISE, SCHEDULE, STORE_CODES, UNSENSED, USES,
 )
 from .recipients import as_list, choices, is_people
 from .products import normalize, split_aliases
@@ -91,6 +91,7 @@ def _schema(new: bool, products: dict[str, str]) -> vol.Schema:
         vol.Required("pack_size", default=1): vol.All(vol.Coerce(int), vol.Range(min=1, max=MAX_STOCK)),
         vol.Required("per_use", default=1): vol.All(vol.Coerce(int), vol.Range(min=1, max=MAX_STOCK)),
         vol.Required("reorder_at", default=0): vol.All(vol.Coerce(int), vol.Range(min=0, max=MAX_STOCK)),
+        vol.Required("lead_days", default=PURCHASE_LEAD_DAYS): vol.All(vol.Coerce(int), vol.Range(min=0, max=365)),
         vol.Required("mode", default=MANUAL): selector.SelectSelector(
             selector.SelectSelectorConfig(options=_MODES, translation_key="mode")
         ),

@@ -9,7 +9,7 @@ A custom Home Assistant integration that tracks unopened stock, monitors the rem
 - **Stock on hand.** Track unopened units separately from the remaining resource of the one in use.
 - **Replacement detection.** Use a reset button with sensor confirmation, an increase in the resource sensor, or manual confirmation.
 - **Automatic shopping.** Add a purchase when stock runs out and, for items with a resource sensor, the remaining value falls below the purchase threshold.
-- **Service life.** Optionally set a service life in days, such as 90 for a toothbrush head. Each replacement sets a replace-by date, and a purchase is requested 7 days before it when stock is empty.
+- **Service life.** Optionally set a service life in days, such as 90 for a toothbrush head. Each replacement sets a replace-by date, and a purchase is requested **Buy this many days before replacement** days before it (7 by default) when stock is empty.
 - **No spare, no sensor.** For something like a large shampoo bottle, report that it is running low with a button or by voice. The integration learns how long a unit lasts and tells you when it is time to check.
 - **Products and stores.** List what you buy and the only stores that may sell it. Products work with or without stock tracking.
 - **Pack sizes.** Checking off a tracked purchase adds the pieces it brought to stock: the number a store integration reports for the pack it ordered, or one replacement if it reports none. Unchecking the same item reverses its stock increase.
@@ -45,7 +45,7 @@ These steps apply once the integration is published on GitHub with the metadata 
 | --- | --- | --- |
 | Manual confirmation | You open a bottle or fit a replacement without a reliable sensor signal. | Press **Opened a new unit** each time you take one from stock. A purchase is requested at zero stock. |
 | I report it or get asked | You keep no spare and there is no sensor, such as a large bottle of shampoo. | Press **Running low**, or say so by voice. Nothing is bought at zero stock by itself. Enter a service life to be asked in time. |
-| By date | Replaced after a fixed time, such as a water filter. | Enter the service life. The purchase is requested 7 days before **Replace by**, without a question. Press **Opened a new unit** after replacing it. |
+| By date | Replaced after a fixed time, such as a water filter. | Enter the service life. The purchase is requested **Buy this many days before replacement** days (7 by default) before **Replace by**, without a question. Press **Opened a new unit** after replacing it. |
 | By week | The use is known in advance, such as washing capsules. | Enter pieces per week: `1`, or `1, 2` for one and two in turn. Written off on the chosen days and time, one piece a day, the rest on the last day (by default all on Sunday at 21:00); missed write-offs are caught up. |
 | By uses | Uses matter, not days, such as 90 brushings. | Pick a sensor that gets a new value after each use, how many uses one unit lasts and when to buy. Press **Opened a new unit** after replacing it. |
 | Reset and resource recovery | You press a button to reset a device's resource reading after fitting a new part. | Select the sensor and reset button. Set the purchase threshold, the minimum reading for a new part, and the minimum increase that confirms a replacement. |
@@ -53,13 +53,13 @@ These steps apply once the integration is published on GitHub with the metadata 
 
 Set thresholds in the sensor's own units. If the reading is stored in a numeric sensor attribute, enter its name in **Numeric sensor attribute**. Use a distinct shopping list title for each consumable.
 
-Optionally, enter a **Service life, days**. Each detected replacement then sets **Replace by** to that many days ahead. When you first enable it, the unit in use is treated as new; correct **Replace by** if it is older. With empty stock, the purchase is requested 7 days before the date, even if the resource reading is still high. Without a service life you can still set **Replace by** by hand; the next replacement clears it.
+Optionally, enter a **Service life, days**. Each detected replacement then sets **Replace by** to that many days ahead. When you first enable it, the unit in use is treated as new; correct **Replace by** if it is older. With empty stock, the purchase is requested that many days before the date, even if the resource reading is still high. Without a service life you can still set **Replace by** by hand; the next replacement clears it.
 
 To order an exact item in a store, pick a **Product** for the consumable: store codes are set on products only.
 
 **Desired pack size for ordering** only tells a store integration which pack to order, for example 8 rolls; it is not added to stock. **Pieces per replacement** is how many pieces one replacement uses, usually 1. **Buy when spares drop to** orders early, for example at 6 left from a pack of 60 capsules; 0 waits for the last spare. **Unopened stock** counts replacements: a purchase adds its pieces divided by pieces per replacement, rounded down.
 
-In the **I report it or get asked** mode, **Runs out soon** turns on 7 days before **Replace by**. If you pick people, labels or phones under **Configure**, a notification then asks whether the unit is really running low; the purchase is added only after you confirm. The same setting sends reminders for the **By date** mode. Press **Opened a new unit** when you start the next one. From then on, the service life is the average of the last three units.
+In the **I report it or get asked** mode, **Runs out soon** turns on that many days before **Replace by**. If you pick people, labels or phones under **Configure**, a notification then asks whether the unit is really running low; the purchase is added only after you confirm. The same setting sends reminders for the **By date** mode. Press **Opened a new unit** when you start the next one. From then on, the service life is the average of the last three units.
 
 To also get a task, pick a to-do list (for example Google Tasks) under **Configure → To-do list for replacement tasks**. Seven days before **Replace by** it gets a task «🔧 Replace: …» due that day; the due date follows changes of **Replace by**, and **Opened a new unit** closes the task. A task you close or delete yourself is not made again for the same date. Leave the field empty for no tasks (the default).
 
