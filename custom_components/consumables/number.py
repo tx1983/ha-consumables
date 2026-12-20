@@ -1,12 +1,15 @@
 """View and correct the count of unopened units."""
 
+from datetime import timedelta
+
 from homeassistant.components.number import NumberEntity, NumberMode
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import ATTR_UNIT_OF_MEASUREMENT
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import MAX_STOCK
+from .const import ASK, MAX_STOCK, USES
 from .entity import ConsumableEntity
 from .runtime import Consumable, Inventory
 
@@ -37,6 +40,38 @@ class StockNumber(CountNumber):
     @property
     def native_value(self) -> int:
         return self.item.stock.count
+
+    @property
+    def extra_state_attributes(self) -> dict[str, object]:
+        """Expose the next shopping-list step without changing purchase rules."""
+        item = self.item
+        stock = item.stock
+        if stock.count != 0:
+            return {}
+        purchase = stock.purchase
+        if stock.on_the_way:
+            return {"purchase_state": "ordered"}
+        if purchase.uid is not None:
+            return {"purchase_state": "listed"}
+        if purchase.dismissed:
+            return {"purchase_state": "dismissed"}
+        if item.needs_purchase or purchase.existing_ids is not None:
+            return {"purchase_state": "pending"}
+        due = item.replace_by
+        if item.mode == ASK:
+            # Predicted depletion asks for confirmation; it cannot add a purchase.
+            return {"purchase_state": "confirmation"}
+        attrs: dict[str, object] = {}
+        if due is not None:
+            attrs["purchase_due_date"] = (due - timedelta(days=item.lead_days)).isoformat()
+        if item.source and stock.pending_reset is None:
+            attrs["purchase_threshold"] = item.low
+            source = self.hass.states.get(item.source)
+            if source is not None and item.attribute is None and item.mode != USES:
+                unit = source.attributes.get(ATTR_UNIT_OF_MEASUREMENT)
+                if unit:
+                    attrs["purchase_unit"] = unit
+        return {"purchase_state": "waiting", **attrs} if attrs else {}
 
     async def async_set_native_value(self, value: float) -> None:
         if not 0 <= value <= MAX_STOCK or value % 1:
