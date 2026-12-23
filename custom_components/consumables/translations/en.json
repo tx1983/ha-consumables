@@ -320,7 +320,7 @@
     },
     "report_opened": {
       "name": "Opened a new unit",
-      "description": "Takes one unit out of stock, like the Opened a new unit button. Suits voice commands.",
+      "description": "Records a replacement. In reset mode presses the configured button; stock changes only after sensor confirmation. Suits voice commands.",
       "fields": {
         "name": {
           "name": "Name",

@@ -78,7 +78,7 @@ An item that only mentions a product, such as "coffee filters" for "coffee", is 
 | Action | Description |
 | --- | --- |
 | `consumables.report_low` | Add the consumable with this `name` to the shopping list unless there is a spare. Returns `status`: `added`, `already_listed`, `in_stock`, `ambiguous` or `not_found`. |
-| `consumables.report_opened` | Take one unit of the consumable with this `name` out of stock, like **Opened a new unit**. `status` is `opened`, `automatic` (a sensor counts it), `ambiguous` or `not_found`. |
+| `consumables.report_opened` | Report a replacement by name. Manual modes write off one spare (`opened`); reset mode presses the configured button (`reset_requested` or `reset_pending`) and only the sensor confirmation writes off stock. Resource-rise mode remains `automatic`. Other statuses: `ambiguous`, `not_found`, `unavailable`. |
 | `consumables.match_products` | For store integrations: the stores and product codes for the given shopping list `items`. |
 | `consumables.postpone` | Ask about the consumable with this `name` again in `days` days (14 by default). |
 | `consumables.report_order` | For store integrations: an `order` is `ordered`, `received` or `cancelled`. The product is found by the list item `uid` or `title`, or by its `code` in a `store`. |

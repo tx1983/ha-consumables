@@ -323,6 +323,7 @@ class Inventory:
         # Called when an order may be picked up, if someone wants to know.
         self.on_ready: Any = None
         self._lock = Lock()
+        self._reset_requests: set[str] = set()
         self._unsub = []
         self._stopped = False
         self._today: date | None = None
@@ -418,13 +419,48 @@ class Inventory:
             await self._async_reconcile(item)
 
     async def async_report_opened(self, item: Consumable) -> str:
-        """Someone says they opened a new unit; a sensor reports its own replacements."""
+        """Record an opening or request the configured hardware resource reset."""
+        if item.mode == RESET:
+            return await self._async_request_reset(item)
         if item.mode not in OPENED_BY_HAND:
             return "automatic"
         if self._stopped:
             return "unavailable"
         await self.async_replace_manually(item)
         return "opened"
+
+    async def _async_request_reset(self, item: Consumable) -> str:
+        """Press the reset button; only the existing sensor handler writes off stock."""
+        button = item.button
+        if self._stopped or not button:
+            return "unavailable"
+        if button in self._reset_requests:
+            return "reset_pending"
+        now = dt_util.utcnow().timestamp()
+        stock = item.stock
+        if stock.pending_reset is not None and now <= stock.pending_reset + _RESET_WAIT:
+            return "reset_pending"
+        state = self.hass.states.get(button)
+        if state is None or state.state == "unavailable":
+            return "unavailable"
+        # A repeated command immediately after a completed or manual reset
+        # must not reset the newly installed part again.
+        pressed = _timestamp(state)
+        if pressed is not None and 0 <= now - pressed <= _RESET_EVENT_ORDER_WINDOW:
+            return "reset_pending"
+        self._reset_requests.add(button)
+        try:
+            # Do not hold the inventory lock: button and resource events must
+            # be processed by _async_source_event, including during this call.
+            await self.hass.services.async_call(
+                "button", "press", {"entity_id": button}, blocking=True,
+            )
+        except HomeAssistantError as err:
+            _LOGGER.warning("Could not request reset for %s: %s", item.name, err)
+            return "unavailable"
+        finally:
+            self._reset_requests.discard(button)
+        return "reset_requested"
 
     async def async_replace_manually(self, item: Consumable) -> None:
         async with self._lock:
